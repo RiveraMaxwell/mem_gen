@@ -361,6 +361,15 @@
 
             texts.forEach(t => drawTextItem(t));
 
+            // Watermark: bukan bagian dari `texts`, jadi tidak bisa diklik/diedit
+            ctx.save();
+            ctx.font = '600 24px "Segoe UI", Tahoma, sans-serif';
+            ctx.textAlign = 'right';
+            ctx.textBaseline = 'bottom';
+            ctx.fillStyle = '#999999';
+            ctx.fillText('riveramaxwell.github.io/mem_gen', canvas.width - 24, canvas.height - 20);
+            ctx.restore();
+
             if (!isExport) {
                 updateDeleteButton();
             }
