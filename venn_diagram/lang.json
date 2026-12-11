@@ -1,0 +1,28 @@
+{
+    "en": {
+        "title": "Venn Meme Generator",
+        "font_default": "Default font",
+        "text_color": "Text color",
+        "download": "💾 Download PNG",
+        "reset": "↺ Reset",
+        "delete_image": "Delete this image",
+        "hint": "<b>Double-click</b>: edit text / add image • <b>Drag & scroll</b>: adjust image",
+        "meme_title": "MAKING OC WITH...",
+        "label1": "with heart",
+        "label2": "with trauma",
+        "label3": "with dick"
+    },
+    "id": {
+        "title": "Generator Meme Venn",
+        "font_default": "Font default",
+        "text_color": "Warna teks",
+        "download": "💾 Download PNG",
+        "reset": "↺ Reset",
+        "delete_image": "Hapus gambar ini",
+        "hint": "<b>Klik 2x</b>: edit teks / tambah gambar • <b>Geser & scroll</b>: atur gambar",
+        "meme_title": "BIKIN OC PAKE...",
+        "label1": "pake hati",
+        "label2": "pake trauma",
+        "label3": "pake titit"
+    }
+}
