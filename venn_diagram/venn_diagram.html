@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Venn Meme Generator</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        body {
+            background-color: #000000;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            gap: 14px;
+        }
+        .canvas-box {
+            position: relative;
+            background: #ffffff;
+            border-radius: 12px;
+            box-shadow: 0 6px 20px rgba(0,0,0,0.1);
+            overflow: hidden;
+            line-height: 0;
+        }
+        canvas {
+            max-width: 100%;
+            max-height: 82vh;
+            width: auto;
+            height: auto;
+            cursor: pointer;
+            touch-action: none;
+            display: block;
+        }
+        #inlineEditor {
+            position: absolute;
+            display: none;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            border: 2px dashed #0066ff;
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 6px;
+            padding: 2px 8px;
+            outline: none;
+            z-index: 10;
+        }
+        #deleteImgBtn {
+            position: absolute;
+            display: none;
+            transform: translate(-50%, -50%);
+            width: 34px;
+            height: 34px;
+            border-radius: 50%;
+            background: #ef4444;
+            color: white;
+            border: 2px solid #ffffff;
+            box-shadow: 0 3px 10px rgba(0,0,0,0.28);
+            cursor: pointer;
+            font-size: 15px;
+            align-items: center;
+            justify-content: center;
+            z-index: 15;
+            padding: 0;
+            transition: transform 0.15s, background-color 0.15s;
+        }
+        #deleteImgBtn:hover {
+            background: #dc2626;
+            transform: translate(-50%, -50%) scale(1.1);
+        }
+        .toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+            justify-content: center;
+        }
+        .btn-download {
+            padding: 10px 22px;
+            border: none;
+            border-radius: 8px;
+            font-size: 0.95rem;
+            font-weight: 600;
+            cursor: pointer;
+            background-color: #16a34a;
+            color: white;
+            box-shadow: 0 2px 8px rgba(22, 163, 74, 0.3);
+            transition: opacity 0.2s;
+        }
+        .btn-download:hover {
+            opacity: 0.92;
+        }
+        .hint {
+            font-size: 0.82rem;
+            color: #888888;
+            text-align: center;
+            max-width: 680px;
+            line-height: 1.4;
+        }
+        #textTools {
+            position: absolute;
+            display: none;
+            transform: translate(-50%, -100%);
+            gap: 6px;
+            align-items: center;
+            background: #ffffff;
+            border: 1px solid #dddddd;
+            border-radius: 8px;
+            padding: 4px 6px;
+            box-shadow: 0 3px 10px rgba(0,0,0,0.15);
+            z-index: 12;
+        }
+        #textTools select {
+            padding: 4px 6px;
+            border: 1px solid #cccccc;
+            border-radius: 6px;
+            font-size: 0.8rem;
+        }
+        #textTools input[type="color"] {
+            width: 30px;
+            height: 26px;
+            padding: 1px;
+            border: 1px solid #cccccc;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="canvas-box" id="canvasBox">
+        <canvas id="vennCanvas" width="1000" height="1000"></canvas>
+        <input type="text" id="inlineEditor" />
+        <div id="textTools">
+            <select id="fontSelect" title="Font teks">
+                <option value="">Font default</option>
+                <option value="Arial, sans-serif">Arial</option>
+                <option value="'Courier New', monospace">Courier New</option>
+                <option value="Georgia, serif">Georgia</option>
+                <option value="Impact, sans-serif">Impact</option>
+                <option value="'Comic Sans MS', cursive">Comic Sans</option>
+                <option value="Verdana, sans-serif">Verdana</option>
+            </select>
+            <input type="color" id="textColor" value="#111111" title="Warna teks">
+        </div>
+        <button id="deleteImgBtn" title="Hapus gambar ini">🗑️</button>
+    </div>
+
+    <div class="toolbar">
+        <button class="btn-download" id="exportBtn">💾 Download PNG</button>
+    </div>
+
+    <div class="hint">
+        <b>Klik 2x</b>: edit teks / tambah gambar • <b>Geser & scroll</b>: atur gambar
+    </div>
+
+    <input type="file" id="imageInput" accept="image/*" multiple style="display: none;">
+
+    <script>
+        const canvas = document.getElementById('vennCanvas');
+        const ctx = canvas.getContext('2d');
+        const inlineEditor = document.getElementById('inlineEditor');
+        const deleteImgBtn = document.getElementById('deleteImgBtn');
+        const imageInput = document.getElementById('imageInput');
+        const textTools = document.getElementById('textTools');
+        const textColor = document.getElementById('textColor');
+        const fontSelect = document.getElementById('fontSelect');
+
+        // 3 Lingkaran utama (skala 1000x1000)
+        const circles = [
+            { x: 355, y: 425, r: 245 }, // Kiri
+            { x: 645, y: 425, r: 245 }, // Kanan
+            { x: 500, y: 675, r: 245 }  // Bawah
+        ];
+
+        // Titik pusat dan perkiraan lebar area aman tiap irisan (bitmask 1..7)
+        const regionMeta = {
+            1: { x: 270, y: 390, maxBox: 250 }, // Kiri saja
+            2: { x: 730, y: 390, maxBox: 250 }, // Kanan saja
+            4: { x: 500, y: 765, maxBox: 250 }, // Bawah saja
+            3: { x: 500, y: 355, maxBox: 165 }, // Kiri + Kanan
+            5: { x: 370, y: 585, maxBox: 165 }, // Kiri + Bawah
+            6: { x: 630, y: 585, maxBox: 165 }, // Kanan + Bawah
+            7: { x: 500, y: 515, maxBox: 155 }  // Tengah (Semua)
+        };
+
+        const texts = [
+            { id: 'title', value: 'BIKIN OC PAKE...', x: 500, y: 105, size: 54, color: '#111111', isTitle: true },
+            { id: 'label1', value: 'pake hati', x: 195, y: 235, size: 36, color: '#c0564b', isTitle: false },
+            { id: 'label2', value: 'pake trauma', x: 805, y: 235, size: 36, color: '#c0564b', isTitle: false },
+            { id: 'label3', value: 'pake titit', x: 500, y: 935, size: 36, color: '#c0564b', isTitle: false }
+        ];
+
+        // Array gambar untuk masing-masing dari 7 area: regions[r] = [{ img, x, y, scale }, ...]
+        const regions = {};
+        for (let i = 1; i <= 7; i++) {
+            regions[i] = [];
+        }
+
+        let activeRegion = 0;
+        let selectedItem = null; // { region: number, index: number }
+        let editingTextObj = null;
+        let isDragging = false;
+        let dragStart = { x: 0, y: 0 };
+        let initialPinchDist = 0;
+        let initialPinchScale = 1;
+
+        function applyRegionClip(context, bitmask) {
+            context.beginPath();
+            let started = false;
+            for (let i = 0; i < 3; i++) {
+                if ((bitmask & (1 << i)) !== 0) {
+                    if (!started) {
+                        context.arc(circles[i].x, circles[i].y, circles[i].r, 0, Math.PI * 2);
+                        context.clip();
+                        started = true;
+                    } else {
+                        context.beginPath();
+                        context.arc(circles[i].x, circles[i].y, circles[i].r, 0, Math.PI * 2);
+                        context.clip();
+                    }
+                }
+            }
+            for (let i = 0; i < 3; i++) {
+                if ((bitmask & (1 << i)) === 0) {
+                    context.beginPath();
+                    context.rect(0, 0, canvas.width, canvas.height);
+                    context.arc(circles[i].x, circles[i].y, circles[i].r, 0, Math.PI * 2, true);
+                    context.clip();
+                }
+            }
+        }
+
+        // Otomatis hitung skala & susunan grid agar semua gambar muat di dalam irisan
+        function autoArrangeRegion(r) {
+            const list = regions[r];
+            const count = list.length;
+            if (count === 0) return;
+
+            const meta = regionMeta[r];
+            const cols = Math.ceil(Math.sqrt(count));
+            const rows = Math.ceil(count / cols);
+            const cellSize = meta.maxBox / Math.max(cols, rows);
+            const gap = 8;
+
+            list.forEach((item, idx) => {
+                const col = idx % cols;
+                const row = Math.floor(idx / cols);
+                const itemsInThisRow = (row === rows - 1 && count % cols !== 0) ? (count % cols) : cols;
+
+                const offsetX = (col - (itemsInThisRow - 1) / 2) * (cellSize + gap);
+                const offsetY = (row - (rows - 1) / 2) * (cellSize + gap);
+
+                item.scale = Math.max(0.05, cellSize / Math.max(item.img.width, item.img.height));
+                item.x = offsetX;
+                item.y = offsetY;
+            });
+        }
+
+        function updateDeleteButton() {
+            if (!selectedItem || editingTextObj) {
+                deleteImgBtn.style.display = 'none';
+                return;
+            }
+            const list = regions[selectedItem.region];
+            const item = list ? list[selectedItem.index] : null;
+            if (!item) {
+                selectedItem = null;
+                deleteImgBtn.style.display = 'none';
+                return;
+            }
+
+            const meta = regionMeta[selectedItem.region];
+            const w = item.img.width * item.scale;
+            const h = item.img.height * item.scale;
+
+            // Posisi pojok kanan atas gambar di kanvas (dibatasi agar tetap di dalam layar)
+            const targetCanvasX = Math.min(965, Math.max(35, meta.x + item.x + w / 2));
+            const targetCanvasY = Math.min(965, Math.max(35, meta.y + item.y - h / 2));
+
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = rect.width / canvas.width;
+            const scaleY = rect.height / canvas.height;
+
+            deleteImgBtn.style.display = 'flex';
+            deleteImgBtn.style.left = `${targetCanvasX * scaleX}px`;
+            deleteImgBtn.style.top = `${targetCanvasY * scaleY}px`;
+        }
+
+        function drawTextItem(t) {
+            if (editingTextObj === t) return;
+            ctx.save();
+            ctx.font = t.isTitle
+                ? `bold ${t.size}px ${t.font || 'Impact, "Arial Narrow", sans-serif'}`
+                : `600 ${t.size}px ${t.font || '"Segoe UI", Tahoma, sans-serif'}`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.lineJoin = 'round';
+            ctx.miterLimit = 2;
+
+            if (!t.isTitle) {
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 14;
+                ctx.strokeText(t.value, t.x, t.y);
+            }
+            ctx.fillStyle = t.color;
+            ctx.fillText(t.value, t.x, t.y);
+            ctx.restore();
+        }
+
+        function draw(isExport = false) {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            for (let r = 1; r <= 7; r++) {
+                const list = regions[r];
+                const meta = regionMeta[r];
+                ctx.save();
+                applyRegionClip(ctx, r);
+
+                if (!isExport && r === activeRegion && list.length === 0) {
+                    ctx.fillStyle = 'rgba(0, 102, 255, 0.08)';
+                    ctx.fillRect(0, 0, canvas.width, canvas.height);
+                }
+
+                list.forEach((item, idx) => {
+                    const w = item.img.width * item.scale;
+                    const h = item.img.height * item.scale;
+                    const drawX = meta.x + item.x - w / 2;
+                    const drawY = meta.y + item.y - h / 2;
+
+                    ctx.drawImage(item.img, drawX, drawY, w, h);
+
+                    if (!isExport && selectedItem && selectedItem.region === r && selectedItem.index === idx) {
+                        ctx.save();
+                        ctx.strokeStyle = '#0066ff';
+                        ctx.lineWidth = 3;
+                        ctx.setLineDash([8, 5]);
+                        ctx.strokeRect(drawX, drawY, w, h);
+                        ctx.restore();
+                    }
+                });
+
+                ctx.restore();
+            }
+
+            ctx.save();
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 6;
+            circles.forEach(c => {
+                ctx.beginPath();
+                ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+                ctx.stroke();
+            });
+            ctx.restore();
+
+            texts.forEach(t => drawTextItem(t));
+
+            if (!isExport) {
+                updateDeleteButton();
+            }
+        }
+
+        function getCanvasCoords(clientX, clientY) {
+            const rect = canvas.getBoundingClientRect();
+            return {
+                x: (clientX - rect.left) * (canvas.width / rect.width),
+                y: (clientY - rect.top) * (canvas.height / rect.height)
+            };
+        }
+
+        function hitTestText(x, y) {
+            for (let t of texts) {
+                const halfW = t.isTitle ? 260 : 140;
+                const halfH = t.isTitle ? 40 : 30;
+                if (Math.abs(x - t.x) <= halfW && Math.abs(y - t.y) <= halfH) {
+                    return t;
+                }
+            }
+            return null;
+        }
+
+        // Cek irisan lingkaran mana yang diklik (0 jika di luar lingkaran)
+        function hitTestRegion(x, y) {
+            let bitmask = 0;
+            for (let i = 0; i < 3; i++) {
+                const dx = x - circles[i].x;
+                const dy = y - circles[i].y;
+                if (dx * dx + dy * dy <= circles[i].r * circles[i].r) {
+                    bitmask |= (1 << i);
+                }
+            }
+            return bitmask;
+        }
+
+        // Cek gambar spesifik mana di dalam irisan `r` yang diklik (dari layer teratas ke terbawah)
+        function hitTestImageInRegion(r, x, y) {
+            if (r === 0) return -1;
+            const list = regions[r];
+            const meta = regionMeta[r];
+            for (let i = list.length - 1; i >= 0; i--) {
+                const item = list[i];
+                const w = item.img.width * item.scale;
+                const h = item.img.height * item.scale;
+                const left = meta.x + item.x - w / 2;
+                const top = meta.y + item.y - h / 2;
+                if (x >= left && x <= left + w && y >= top && y <= top + h) {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        function startEditingText(t) {
+            selectedItem = null;
+            updateDeleteButton();
+            editingTextObj = t;
+
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = rect.width / canvas.width;
+            const scaleY = rect.height / canvas.height;
+
+            inlineEditor.style.display = 'block';
+            inlineEditor.style.left = `${t.x * scaleX}px`;
+            inlineEditor.style.top = `${t.y * scaleY}px`;
+            inlineEditor.style.fontSize = `${Math.max(14, t.size * scaleY)}px`;
+            inlineEditor.style.fontWeight = t.isTitle ? 'bold' : '600';
+            inlineEditor.style.fontFamily = t.font || 'inherit';
+            inlineEditor.style.color = t.color;
+            inlineEditor.style.width = `${(t.isTitle ? 520 : 280) * scaleX}px`;
+            inlineEditor.value = t.value;
+
+            fontSelect.value = t.font || '';
+            textColor.value = t.color;
+            textTools.style.display = 'flex';
+            textTools.style.left = `${t.x * scaleX}px`;
+            textTools.style.top = `${t.y * scaleY - 34}px`;
+
+            draw();
+            inlineEditor.focus();
+            inlineEditor.select();
+        }
+
+        function finishEditingText() {
+            if (!editingTextObj) return;
+            const val = inlineEditor.value.trim();
+            if (val !== '') {
+                editingTextObj.value = editingTextObj.isTitle ? val.toUpperCase() : val;
+            }
+            editingTextObj = null;
+            inlineEditor.style.display = 'none';
+            textTools.style.display = 'none';
+            draw();
+        }
+
+        inlineEditor.addEventListener('blur', (e) => {
+            if (textTools.contains(e.relatedTarget)) return;
+            finishEditingText();
+        });
+        inlineEditor.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') finishEditingText();
+            if (e.key === 'Escape') {
+                editingTextObj = null;
+                inlineEditor.style.display = 'none';
+                textTools.style.display = 'none';
+                draw();
+            }
+        });
+
+        fontSelect.addEventListener('change', () => {
+            if (!editingTextObj) return;
+            editingTextObj.font = fontSelect.value;
+            inlineEditor.style.fontFamily = fontSelect.value || 'inherit';
+        });
+
+        textColor.addEventListener('input', () => {
+            if (!editingTextObj) return;
+            editingTextObj.color = textColor.value;
+            inlineEditor.style.color = textColor.value;
+        });
+
+        deleteImgBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (!selectedItem) return;
+            const { region, index } = selectedItem;
+            regions[region].splice(index, 1);
+            selectedItem = null;
+            if (regions[region].length > 0) {
+                autoArrangeRegion(region);
+            }
+            draw();
+        });
+
+        canvas.addEventListener('dblclick', (e) => {
+            const pos = getCanvasCoords(e.clientX, e.clientY);
+
+            const clickedText = hitTestText(pos.x, pos.y);
+            if (clickedText) {
+                startEditingText(clickedText);
+                return;
+            }
+
+            const clickedRegion = hitTestRegion(pos.x, pos.y);
+            if (clickedRegion > 0) {
+                activeRegion = clickedRegion;
+                draw();
+                imageInput.click();
+            }
+        });
+
+        // Support tap 2x & pinch di layar sentuh (HP/Tablet)
+        let lastTapTime = 0;
+        canvas.addEventListener('touchstart', (e) => {
+            if (e.touches.length === 2 && selectedItem) {
+                isDragging = false;
+                const dx = e.touches[0].clientX - e.touches[1].clientX;
+                const dy = e.touches[0].clientY - e.touches[1].clientY;
+                initialPinchDist = Math.hypot(dx, dy);
+                const item = regions[selectedItem.region][selectedItem.index];
+                if (item) initialPinchScale = item.scale;
+                return;
+            }
+
+            const now = Date.now();
+            if (now - lastTapTime < 300 && e.touches.length === 1) {
+                e.preventDefault();
+                const touch = e.touches[0];
+                const pos = getCanvasCoords(touch.clientX, touch.clientY);
+                const clickedText = hitTestText(pos.x, pos.y);
+                if (clickedText) {
+                    startEditingText(clickedText);
+                } else {
+                    const clickedRegion = hitTestRegion(pos.x, pos.y);
+                    if (clickedRegion > 0) {
+                        activeRegion = clickedRegion;
+                        draw();
+                        imageInput.click();
+                    }
+                }
+            }
+            lastTapTime = now;
+        }, { passive: false });
+
+        canvas.addEventListener('pointerdown', (e) => {
+            if (editingTextObj) finishEditingText();
+            const pos = getCanvasCoords(e.clientX, e.clientY);
+            const r = hitTestRegion(pos.x, pos.y);
+            if (r === 0) return;
+            activeRegion = r;
+
+            const imgIdx = hitTestImageInRegion(r, pos.x, pos.y);
+            if (imgIdx !== -1) {
+                // Bawa gambar yang diklik ke layer teratas di irisan tersebut
+                const picked = regions[r].splice(imgIdx, 1)[0];
+                regions[r].push(picked);
+                const newIdx = regions[r].length - 1;
+
+                selectedItem = { region: r, index: newIdx };
+                isDragging = true;
+                dragStart = {
+                    x: pos.x - picked.x,
+                    y: pos.y - picked.y
+                };
+            } else {
+                selectedItem = null;
+            }
+            draw();
+        });
+
+        window.addEventListener('pointermove', (e) => {
+            if (!isDragging || !selectedItem) return;
+            const item = regions[selectedItem.region][selectedItem.index];
+            if (!item) return;
+
+            const pos = getCanvasCoords(e.clientX, e.clientY);
+            item.x = pos.x - dragStart.x;
+            item.y = pos.y - dragStart.y;
+            draw();
+        });
+
+        window.addEventListener('pointerup', () => {
+            isDragging = false;
+        });
+
+        canvas.addEventListener('wheel', (e) => {
+            const pos = getCanvasCoords(e.clientX, e.clientY);
+            const r = hitTestRegion(pos.x, pos.y);
+            const imgIdx = hitTestImageInRegion(r, pos.x, pos.y);
+
+            if (imgIdx !== -1) {
+                e.preventDefault();
+                selectedItem = { region: r, index: imgIdx };
+                const item = regions[r][imgIdx];
+                const zoomFactor = e.deltaY < 0 ? 1.08 : 0.92;
+                item.scale = Math.min(5, Math.max(0.05, item.scale * zoomFactor));
+                draw();
+            }
+        }, { passive: false });
+
+        canvas.addEventListener('touchmove', (e) => {
+            if (e.touches.length === 2 && selectedItem) {
+                const item = regions[selectedItem.region][selectedItem.index];
+                if (!item) return;
+                e.preventDefault();
+                const dx = e.touches[0].clientX - e.touches[1].clientX;
+                const dy = e.touches[0].clientY - e.touches[1].clientY;
+                const dist = Math.hypot(dx, dy);
+                item.scale = Math.min(5, Math.max(0.05, initialPinchScale * (dist / initialPinchDist)));
+                draw();
+            }
+        }, { passive: false });
+
+        imageInput.addEventListener('change', (e) => {
+            const files = Array.from(e.target.files);
+            if (files.length === 0 || activeRegion === 0) return;
+
+            const targetRegion = activeRegion;
+            let loadedCount = 0;
+
+            files.forEach(file => {
+                const reader = new FileReader();
+                reader.onload = (ev) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        regions[targetRegion].push({ img, x: 0, y: 0, scale: 1 });
+                        loadedCount++;
+                        if (loadedCount === files.length) {
+                            autoArrangeRegion(targetRegion);
+                            selectedItem = {
+                                region: targetRegion,
+                                index: regions[targetRegion].length - 1
+                            };
+                            draw();
+                        }
+                    };
+                    img.src = ev.target.result;
+                };
+                reader.readAsDataURL(file);
+            });
+
+            imageInput.value = '';
+        });
+
+        window.addEventListener('resize', updateDeleteButton);
+
+        document.getElementById('exportBtn').addEventListener('click', () => {
+            if (editingTextObj) finishEditingText();
+            draw(true);
+            const link = document.createElement('a');
+            link.download = 'diagram-venn.png';
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+            draw(false);
+        });
+
+        draw();
+    </script>
+</body>
+</html>

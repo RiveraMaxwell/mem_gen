@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Meme Generator</title>
+    <style>
+        body {
+            background: #000;
+            color: #eee;
+            font-family: system-ui, sans-serif;
+            margin: 0;
+            padding: 40px 16px;
+        }
+        h1, .grid { max-width: 880px; margin: 0 auto 24px; }
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+            gap: 16px;
+        }
+        .card {
+            background: #111;
+            border: 1px solid #222;
+            border-radius: 12px;
+            padding: 20px;
+            color: #eee;
+            text-decoration: none;
+        }
+        .card:hover { border-color: #444; }
+        .note { color: #888; }
+    </style>
+</head>
+<body>
+
+    <h1>Meme Generator</h1>
+
+    <div class="grid" id="grid"></div>
+
+    <script>
+        const grid = document.getElementById('grid');
+        const title = s => s.replace(/[_-]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+
+        (async () => {
+            const params = new URLSearchParams(location.search);
+            let owner, repo;
+            if (params.get('repo')) {
+                [owner, repo] = params.get('repo').split('/');
+            } else if (location.hostname.endsWith('github.io')) {
+                owner = location.hostname.split('.')[0];
+                repo = location.pathname.split('/')[1];
+            }
+            if (!owner || !repo) {
+                grid.innerHTML = '<p class="note">Buka via GitHub Pages, atau tambahkan <code>?repo=owner/meme-gen</code> di URL.</p>';
+                return;
+            }
+
+            try {
+                const root = await (await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/`)).json();
+                const folders = root.filter(i => i.type === 'dir' && !i.name.startsWith('.'));
+
+                const pages = (await Promise.all(folders.map(async f => {
+                    const files = await (await fetch(f.url)).json();
+                    const html = files.find(x => x.type === 'file' && x.name.endsWith('.html'));
+                    return html ? { name: f.name, href: html.path } : null;
+                }))).filter(Boolean);
+
+                grid.innerHTML = pages.map(p => `
+                    <a class="card" href="${p.href}">
+                        <h2>${title(p.name)}</h2>
+                    </a>`).join('');
+            } catch (e) {
+                grid.innerHTML = '<p class="note">Gagal memuat daftar meme. Cek nama repo di URL.</p>';
+            }
+        })();
+    </script>
+
+</body>
+</html>
