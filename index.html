@@ -54,10 +54,10 @@
 
         (async () => {
             try {
-                const list = await (await fetch('meme-list.json')).json();
+                const list = await (await fetch('meme-list.json', { cache: 'no-store' })).json();
                 grid.innerHTML = list.map(p => `
                     <a class="card" href="${p.path}">
-                        ${p.thumbnail ? `<img src="${p.thumbnail}" alt="${p.name}" loading="lazy">` : ''}
+                        ${p.thumbnail ? `<img src="${p.thumbnail}?v=${Date.now()}" alt="${p.name}" loading="lazy" onerror="this.remove()">` : ''}
                         <h2>${p.name || title(p.path.split('/')[0])}</h2>
                     </a>`).join('');
             } catch (e) {
