@@ -200,7 +200,7 @@
     main { min-height: 0; }
     @media (min-width: 1024px) {
       body { overflow: hidden; }
-      #manga-stage { max-width: min(64rem, calc((100dvh - 3rem) * 1.6)); }
+      #manga-stage { max-width: min(64rem, calc((100dvh - 3rem) * var(--ratio, 1.6))); }
       .settings-panel { max-height: calc(100dvh - 6rem); overflow-y: auto; }
     }
 
@@ -230,6 +230,7 @@
       border-color: #ffffff;
       border-radius: 12px;
       box-shadow: 0 6px 20px rgba(0, 0, 0, 0.1);
+      aspect-ratio: var(--ratio, 1.6);
     }
 
     .settings-panel {
@@ -297,7 +298,7 @@
   <main class="flex-1 w-full flex flex-col lg:flex-row items-center lg:items-end justify-center gap-4 p-3 sm:p-6">
     <div
       id="manga-stage"
-      class="relative w-full lg:flex-1 min-w-0 max-w-5xl aspect-[16/10] transparency-grid border-4 sm:border-[6px] border-white shadow-2xl overflow-hidden manga-filter-on rounded-sm"
+      class="relative w-full lg:flex-1 min-w-0 max-w-5xl transparency-grid border-4 sm:border-[6px] border-white shadow-2xl overflow-hidden manga-filter-on rounded-sm"
     >
       <input type="file" id="panel-file-input" accept="image/*" class="hidden" />
 
@@ -458,6 +459,17 @@ EXPANSION!</div>
         <input id="bg-color" type="color" value="#ffffff" class="hidden w-8 h-7 cursor-pointer" title="Background color" data-i18n-title="bg_color" />
       </div>
 
+      <div class="flex items-center gap-2">
+        <label for="ratio-select" class="text-xs font-medium text-zinc-300" data-i18n="ratio">Ratio</label>
+        <select id="ratio-select" class="flex-1 text-xs px-2 py-1.5">
+          <option value="default" data-i18n="ratio_default">Default</option>
+          <option value="discord_5_2" data-i18n="ratio_discord_5_2">Discord 5:2</option>
+          <option value="discord_17_6" data-i18n="ratio_discord_17_6">Discord 17:6</option>
+          <option value="custom" data-i18n="ratio_custom">Custom</option>
+        </select>
+        <input id="ratio-custom" type="text" placeholder="16:10" class="hidden flex-1 text-xs px-2 py-1.5" data-i18n-title="ratio_custom" />
+      </div>
+
       <!-- Ink & Screentone (Manga Filter on only) -->
       <div id="filter-controls" class="space-y-2">
         <label for="ink-slider" class="block text-xs font-medium text-zinc-300">
@@ -544,6 +556,8 @@ EXPANSION!</div>
       bubbles: true,
       bgMode: 'transparent',
       bgColor: '#ffffff',
+      ratioMode: 'default',
+      ratioCustom: '16:10',
       panelFilters: {
         left: { inkStrength: 65, screentone: 55 },
         center: { inkStrength: 65, screentone: 55 },
@@ -630,6 +644,8 @@ EXPANSION!</div>
     const focusHandle = document.getElementById('focus-handle');
     const bgModeSelect = document.getElementById('bg-mode');
     const bgColorInput = document.getElementById('bg-color');
+    const ratioSelect = document.getElementById('ratio-select');
+    const ratioCustomInput = document.getElementById('ratio-custom');
 
     const langSelect = document.getElementById('langSelect');
     const LANG = localStorage.getItem('domain-lang') || 'id';
@@ -708,6 +724,8 @@ EXPANSION!</div>
             bubbles: state.bubbles,
             bgMode: state.bgMode,
             bgColor: state.bgColor,
+            ratioMode: state.ratioMode,
+            ratioCustom: state.ratioCustom,
             activePanel: state.activePanel,
             editingMode: state.editingMode,
             panelFilters: state.panelFilters,
@@ -735,6 +753,8 @@ EXPANSION!</div>
       state.bubbles = data.bubbles !== false;
       state.bgMode = data.bgMode === 'solid' ? 'solid' : 'transparent';
       state.bgColor = typeof data.bgColor === 'string' ? data.bgColor : '#ffffff';
+      if (['default', 'discord_5_2', 'discord_17_6', 'custom'].includes(data.ratioMode)) state.ratioMode = data.ratioMode;
+      if (typeof data.ratioCustom === 'string' && data.ratioCustom.trim()) state.ratioCustom = data.ratioCustom;
       if (data.activePanel) state.activePanel = data.activePanel;
       if (data.editingMode) state.editingMode = data.editingMode === 'speedlines' && !state.speedLines ? 'image' : (data.editingMode === 'speedlines' ? 'speedlines' : 'image');
       if (data.panelFilters) Object.assign(state.panelFilters, data.panelFilters);
@@ -766,6 +786,30 @@ EXPANSION!</div>
       mangaStage.classList.toggle('transparency-grid', !solid);
       if (solid) mangaStage.style.setProperty('--bg-solid', state.bgColor);
       bgColorInput.classList.toggle('hidden', !solid);
+    }
+
+    // Ratio presets: default is the original 16:10 canvas.
+    const RATIO_PRESETS = { default: 1.6, discord_5_2: 2.5, discord_17_6: 17 / 6 };
+    function currentRatio() {
+      if (state.ratioMode === 'custom') {
+        const m = String(state.ratioCustom).match(/^\s*(\d+(?:\.\d+)?)\s*[:x\/]\s*(\d+(?:\.\d+)?)\s*$/i);
+        if (m && +m[2] > 0) return Math.min(5, Math.max(0.5, +m[1] / +m[2]));
+      }
+      return RATIO_PRESETS[state.ratioMode] || RATIO_PRESETS.default;
+    }
+
+    function applyRatio() {
+      const ratio = currentRatio();
+      mangaStage.style.setProperty('--ratio', ratio);
+      ratioCustomInput.classList.toggle('hidden', state.ratioMode !== 'custom');
+      ratioCustomInput.value = state.ratioCustom;
+      ratioSelect.value = state.ratioMode;
+      // Images are sized to cover the stage, so re-fit after the stage reshapes.
+      requestAnimationFrame(() => {
+        panelKeys.forEach(key => { sizePanelImage(key); applyTransform(key); });
+        syncSpeedLineCanvases();
+        saveState();
+      });
     }
 
         function updateToggleButton(btn, key, isActive) {
@@ -1202,10 +1246,22 @@ EXPANSION!</div>
       applyBackground();
       saveState();
     });
+    ratioSelect.addEventListener('change', () => {
+      state.ratioMode = ratioSelect.value;
+      applyRatio();
+    });
+    ratioCustomInput.addEventListener('change', () => {
+      state.ratioCustom = ratioCustomInput.value.trim() || '16:10';
+      applyRatio();
+    });
+    ratioCustomInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') ratioCustomInput.blur();
+    });
     const restored = loadState();
     bgModeSelect.value = state.bgMode;
     bgColorInput.value = state.bgColor;
     applyBackground();
+    applyRatio();
     updateToggleButton(btnToggleFilter, 'manga_filter', state.mangaFilter);
     updateToggleButton(btnToggleSpeedlines, 'effect', state.speedLines);
     updateToggleButton(btnToggleBubbles, 'speech_bubbles', state.bubbles);
@@ -1661,7 +1717,7 @@ EXPANSION!</div>
 
     btnExport.addEventListener('click', () => {
       const exportW = 1600;
-      const exportH = 1000;
+      const exportH = Math.round(exportW / currentRatio());
       const outCanvas = document.createElement('canvas');
       outCanvas.width = exportW;
       outCanvas.height = exportH;
