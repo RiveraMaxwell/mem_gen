@@ -1,0 +1,1847 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Domain Expansion — 3-Panel Manga Template Studio</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Comic+Neue:ital,wght@0,700;1,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-studio: #0f0f12;
+      --manga-contrast: 220%;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: var(--bg-studio);
+      color: #f4f4f5;
+      overflow-x: hidden;
+    }
+
+    .manga-font {
+      font-family: 'Comic Neue', 'Bangers', cursive, sans-serif;
+      font-style: italic;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      line-height: 1.05;
+    }
+
+    .transparency-grid {
+      background-image:
+        linear-gradient(45deg, #1e1e24 25%, transparent 25%),
+        linear-gradient(-45deg, #1e1e24 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #1e1e24 75%),
+        linear-gradient(-45deg, transparent 75%, #1e1e24 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+    }
+
+    .panel-clip-left {
+      clip-path: polygon(0% 0%, 34.2% 0%, 31.2% 100%, 0% 100%);
+    }
+    .panel-clip-center {
+      clip-path: polygon(34.2% 0%, 69.6% 0%, 66.6% 100%, 31.2% 100%);
+    }
+    .panel-clip-right {
+      clip-path: polygon(69.6% 0%, 100% 0%, 100% 100%, 66.6% 100%);
+    }
+
+    .manga-panel {
+      position: absolute;
+      inset: 0;
+      cursor: grab;
+      overflow: hidden;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      transition: background-color 0.2s ease;
+      z-index: 2;
+    }
+
+    .manga-panel:active {
+      cursor: grabbing;
+    }
+
+    .panel-img {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      min-width: 100%;
+      min-height: 100%;
+      width: auto;
+      height: auto;
+      max-width: none;
+      max-height: none;
+      transform-origin: center center;
+      pointer-events: none;
+      will-change: transform;
+      z-index: 10;
+    }
+
+    /* Hidden; screentone is baked into the pixel filter */
+    .halftone-overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      z-index: 10;
+    }
+
+    #manga-stage.manga-filter-on .halftone-overlay.has-image {
+      opacity: 0.38;
+    }
+
+    .speedlines-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 20;
+      touch-action: none;
+    }
+    .manga-panel.speedline-editing ~ .speedlines-canvas { pointer-events: none; }
+    .speedlines-canvas.draggable { pointer-events: auto; cursor: grab; z-index: 30; }
+    .speedlines-canvas.draggable:active { cursor: grabbing; }
+    .manga-panel.panel-selected { outline: none; }
+    #langSelect {
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      padding: 6px 10px;
+      border: 1px solid #333333;
+      background: #111111;
+      color: #eeeeee;
+      font-size: 0.85rem;
+      cursor: pointer;
+      z-index: 60;
+    }
+    #langSelect:focus { outline: none; border-color: #0066ff; }
+    .panel-highlight-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 35; overflow: visible; }
+    .panel-highlight-layer line { stroke: transparent; vector-effect: non-scaling-stroke; stroke-width: 8; }
+    .panel-highlight-layer line.active { stroke: #0066ff; }
+    .focus-handle {
+      position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px;
+      border: 2px solid #0066ff; background: rgba(0, 102, 255, 0.25);
+      z-index: 45; cursor: crosshair; touch-action: none;
+    }
+    .focus-handle.hidden { display: none; }
+    #manga-stage.solid-bg { background-color: var(--bg-solid, #ffffff); }
+    .action-bar { background-color: #111111; border: 1px solid #222222; border-radius: 12px; padding: 10px; display: flex; flex-wrap: wrap; gap: 8px; }
+    .action-bar button {
+      flex: 1 1 0;
+      white-space: nowrap;
+      background-color: #1a1a1a;
+      border: 1px solid #222222;
+      border-radius: 8px;
+      color: #eeeeee;
+      padding: 7px 8px;
+      font-size: 11px;
+      transition: border-color 0.15s;
+    }
+    .action-bar button:hover { border-color: #444444; }
+    .action-bar #btn-export { flex: 1 1 100%; justify-content: center; }
+    .mode-button[aria-pressed="true"] { background:#e11d48; color:white; border-color:#fb7185; }
+
+    .gutter-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 25;
+    }
+
+    .speech-bubble {
+      position: absolute;
+      z-index: 40;
+      cursor: grab;
+      user-select: none;
+      touch-action: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      color: #000000;
+    }
+
+    .speech-bubble:active {
+      cursor: grabbing;
+      z-index: 60;
+    }
+
+    .speech-bubble .bubble-text {
+      position: relative;
+      z-index: 2;
+      outline: none;
+      padding: 6px 10px;
+      min-width: 60px;
+      white-space: pre-line;
+      word-break: break-word;
+    }
+
+    .speech-bubble.editing {
+      cursor: text;
+    }
+
+    .speech-bubble.editing .bubble-text {
+      background: rgba(255, 255, 0, 0.2);
+      border-radius: 4px;
+      outline: 2px dashed #000;
+    }
+
+    #bubbles-layer .speech-bubble { cursor: grab; }
+    #bubbles-layer .speech-bubble:active { cursor: grabbing; }
+
+    html, body { height: 100%; }
+    main { min-height: 0; }
+    @media (min-width: 1024px) {
+      body { overflow: hidden; }
+      #manga-stage { max-width: min(64rem, calc((100dvh - 3rem) * 1.6)); }
+      .settings-panel { max-height: calc(100dvh - 6rem); overflow-y: auto; }
+    }
+
+    input[type="range"] {
+      accent-color: #f43f5e;
+    }
+
+    /* Override layer matching venn_diagram's look */
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background-color: #000000;
+    }
+    header p { color: #888888; }
+    #btn-export {
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background-color: #16a34a;
+      color: #ffffff;
+      font-weight: 600;
+      font-size: 0.85rem;
+      box-shadow: 0 2px 8px rgba(22, 163, 74, 0.3);
+    }
+    #btn-export:hover { background-color: #16a34a; opacity: 0.92; }
+
+    #manga-stage {
+      background-color: #ffffff;
+      border-color: #ffffff;
+      border-radius: 12px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.1);
+    }
+
+    .settings-panel {
+      background-color: #111111;
+      border-color: #222222;
+      border-radius: 12px;
+      box-shadow: none;
+    }
+    .settings-panel h2 { color: #eeeeee; }
+    .settings-panel p,
+    #speedline-editor .text-zinc-400,
+    .settings-panel label { color: #aaaaaa; }
+    .settings-panel .text-rose-300 { color: #eeeeee; }
+    #editor-status { color: #aaaaaa; }
+    .settings-panel .bg-rose-500 { background-color: #0066ff; }
+
+    .settings-panel button {
+      background-color: #1a1a1a;
+      border-color: #222222;
+      color: #eeeeee;
+      border-radius: 8px;
+      transition: border-color 0.15s;
+    }
+    .settings-panel button:hover { border-color: #444444; }
+    .settings-panel button[aria-pressed="true"] {
+      background-color: #0066ff;
+      border-color: #0066ff;
+      color: #ffffff;
+    }
+    .settings-panel button.bg-rose-700 {
+      background-color: #0066ff;
+      border-color: #0066ff;
+      color: #ffffff;
+    }
+    .settings-panel button.bg-emerald-600 { background-color: #16a34a; color: #ffffff; border-color: #16a34a; }
+    .settings-panel button.bg-zinc-800 { background-color: #1a1a1a; color: #eeeeee; }
+    .settings-panel input[type="range"] { accent-color: #16a34a; }
+    .settings-panel select {
+      background-color: #1a1a1a;
+      border: 1px solid #222222;
+      border-radius: 8px;
+      color: #eeeeee;
+      outline: none;
+    }
+    .settings-panel select:focus { border-color: #0066ff; }
+    .settings-panel input[type="color"] {
+      background: none;
+      border: 1px solid #222222;
+      border-radius: 8px;
+      padding: 2px;
+    }
+    #toast { background-color: #111111; border-color: #222222; }
+    .manga-panel.panel-selected { outline-color: #0066ff; }
+    .speech-bubble.editing .bubble-text { outline-color: #0066ff; }
+    *, *::before, *::after { border-radius: 0 !important; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between">
+
+  <select id="langSelect">
+    <option value="en">English</option>
+    <option value="id">Indonesia</option>
+  </select>
+
+  <main class="flex-1 w-full flex flex-col lg:flex-row items-center lg:items-end justify-center gap-4 p-3 sm:p-6">
+    <div
+      id="manga-stage"
+      class="relative w-full lg:flex-1 min-w-0 max-w-5xl aspect-[16/10] transparency-grid border-4 sm:border-[6px] border-white shadow-2xl overflow-hidden manga-filter-on rounded-sm"
+    >
+      <input type="file" id="panel-file-input" accept="image/*" class="hidden" />
+
+      <div
+        id="panel-left"
+        data-panel="left"
+        class="manga-panel panel-clip-left bg-transparent hover:bg-white/5"
+        title="Double-click / double-tap to upload image for Left Panel"
+        data-i18n-title="upload_left"
+      >
+        <img id="img-left" class="panel-img hidden" alt="Left Panel" />
+        <div id="halftone-left" class="halftone-overlay"></div>
+      </div>
+
+      <div
+        id="panel-center"
+        data-panel="center"
+        class="manga-panel panel-clip-center bg-transparent hover:bg-white/5"
+        title="Double-click / double-tap to upload image for Center Panel"
+        data-i18n-title="upload_center"
+      >
+        <img id="img-center" class="panel-img hidden" alt="Center Panel" />
+        <div id="halftone-center" class="halftone-overlay"></div>
+      </div>
+
+      <div
+        id="panel-right"
+        data-panel="right"
+        class="manga-panel panel-clip-right bg-transparent hover:bg-white/5"
+        title="Double-click / double-tap to upload image for Right Panel"
+        data-i18n-title="upload_right"
+      >
+        <img id="img-right" class="panel-img hidden" alt="Right Panel" />
+        <div id="halftone-right" class="halftone-overlay"></div>
+      </div>
+
+      <svg class="gutter-layer" viewBox="0 0 1600 1000" preserveAspectRatio="none">
+        <line x1="547" y1="0" x2="499" y2="1000" stroke="#000000" stroke-width="22" />
+        <line x1="547" y1="0" x2="499" y2="1000" stroke="#ffffff" stroke-width="14" />
+        <line x1="1114" y1="0" x2="1066" y2="1000" stroke="#000000" stroke-width="22" />
+        <line x1="1114" y1="0" x2="1066" y2="1000" stroke="#ffffff" stroke-width="14" />
+      </svg>
+
+      <svg class="panel-highlight-layer" viewBox="0 0 1600 1000" preserveAspectRatio="none" aria-hidden="true">
+        <line data-highlight-panel="left" x1="0" y1="0" x2="547" y2="0" />
+        <line data-highlight-panel="center" x1="547" y1="0" x2="1114" y2="0" />
+        <line data-highlight-panel="right" x1="1114" y1="0" x2="1600" y2="0" />
+      </svg>
+
+      <div id="focus-handle" class="focus-handle hidden" title="Drag to move effect focus" data-i18n-title="focus_title"></div>
+
+      <div id="watermark" class="pointer-events-none select-none absolute bottom-2 right-3 z-50 text-[11px] font-semibold" style="color:#999999" aria-hidden="true">riveramaxwell.github.io/mem_gen</div>
+
+      <div id="bubbles-layer" class="absolute inset-0 pointer-events-none z-40">
+        <div
+          id="bubble-left"
+          class="speech-bubble pointer-events-auto"
+          style="left: 20.5%; top: 8%; width: 20%; height: 55%;"
+          data-type="jagged-left"
+        >
+          <svg class="absolute inset-0 w-full h-full drop-shadow-md" viewBox="0 0 220 380" preserveAspectRatio="none">
+            <path
+              d="M110,12 L135,38 L168,26 L166,68 L195,88 L175,130 L198,175 L178,225 L205,275 L172,300 L158,342 L115,322 L75,358 L55,326 L18,348 L36,298 L16,255 L34,210 L14,160 L38,118 L24,74 L58,64 L54,28 L88,42 Z"
+              fill="#ffffff"
+              stroke="#000000"
+              stroke-width="7"
+              stroke-linejoin="miter"
+            />
+          </svg>
+          <div class="bubble-text manga-font text-[clamp(10px,1.5vw,21px)]" contenteditable="false" data-i18n="bubble_left">DOMAIN
+EXPANSION
+!!!</div>
+        </div>
+
+        <div
+          id="bubble-center"
+          class="speech-bubble pointer-events-auto"
+          style="left: 59%; top: 36%; width: 15.5%; height: 52%;"
+          data-type="oval"
+        >
+          <svg class="absolute inset-0 w-full h-full drop-shadow-md" viewBox="0 0 180 360" preserveAspectRatio="none">
+            <path
+              d="M90,8
+                 C97,22 108,42 119,65
+                 C139,108 156,148 160,185
+                 C164,220 152,254 134,284
+                 C121,306 106,322 92,330
+                 L84,335
+                 C72,340 58,347 44,354
+                 C51,341 58,329 63,318
+                 C46,304 32,282 24,254
+                 C15,222 14,186 22,148
+                 C31,106 50,66 72,30
+                 C79,19 85,12 90,8 Z"
+              fill="#ffffff"
+              stroke="#000000"
+              stroke-width="7"
+              stroke-linejoin="round"
+              stroke-linecap="round"
+            />
+          </svg>
+          <div class="bubble-text manga-font text-[clamp(9px,1.25vw,17px)] -mt-3" contenteditable="false" data-i18n="bubble_center">DOMAIN
+EXPANSION.</div>
+        </div>
+
+        <div
+          id="bubble-right"
+          class="speech-bubble pointer-events-auto"
+          style="left: 78.5%; top: 1.5%; width: 20%; height: 42%;"
+          data-type="jagged-right"
+        >
+          <svg class="absolute inset-0 w-full h-full drop-shadow-md" viewBox="0 0 220 280" preserveAspectRatio="none">
+            <path
+              d="M110,6 L142,22 L176,8 L174,56 L208,82 L182,126 L206,178 L174,218 L158,262 L114,242 L74,268 L58,230 L18,248 L38,196 L10,148 L40,108 L22,60 L64,46 L68,14 Z"
+              fill="#ffffff"
+              stroke="#000000"
+              stroke-width="7"
+              stroke-linejoin="miter"
+            />
+          </svg>
+          <div class="bubble-text manga-font text-[clamp(9px,1.35vw,19px)]" contenteditable="false" data-i18n="bubble_right">DOMAIN
+EXPANSION!</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="w-full lg:w-80 shrink-0 space-y-3">
+      <aside class="settings-panel w-full border p-3 sm:p-4 space-y-4">
+      <div>
+        <div class="text-[11px] font-semibold text-zinc-400 uppercase tracking-wide mb-2" data-i18n="effects">Effects</div>
+        <div class="flex items-center gap-1">
+          <button id="toggle-filter" data-active="true" class="px-3 py-1.5 text-xs font-semibold bg-emerald-600 text-white" data-i18n="manga_filter">
+            Manga Filter
+          </button>
+          <button id="toggle-speedlines" data-active="true" class="px-3 py-1.5 text-xs font-semibold bg-emerald-600 text-white" data-i18n="effect">
+            Effect
+          </button>
+          <button id="toggle-bubbles" data-active="true" class="px-3 py-1.5 text-xs font-semibold bg-emerald-600 text-white" data-i18n="speech_bubbles">
+            Speech Bubbles
+          </button>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between gap-2">
+        <label class="text-xs font-medium text-zinc-300" data-i18n="edit_mode">Edit Mode</label>
+        <div id="edit-mode" class="flex">
+          <button data-mode="image" aria-pressed="true" class="px-3 py-1.5 text-xs font-semibold bg-emerald-600 text-white border border-zinc-700" data-i18n="mode_image">Image</button>
+          <button data-mode="speedlines" aria-pressed="false" class="px-3 py-1.5 text-xs font-semibold bg-zinc-800 text-zinc-400 border border-zinc-700 border-l-0" data-i18n="mode_effect">Effect</button>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <label for="bg-mode" class="text-xs font-medium text-zinc-300" data-i18n="background">Background</label>
+        <select id="bg-mode" class="flex-1 text-xs px-2 py-1.5">
+          <option value="transparent" data-i18n="bg_transparent">Transparent</option>
+          <option value="solid" data-i18n="bg_solid">Solid color</option>
+        </select>
+        <input id="bg-color" type="color" value="#ffffff" class="hidden w-8 h-7 cursor-pointer" title="Background color" data-i18n-title="bg_color" />
+      </div>
+
+      <!-- Ink & Screentone (Manga Filter on only) -->
+      <div id="filter-controls" class="space-y-2">
+        <label for="ink-slider" class="block text-xs font-medium text-zinc-300">
+          <span data-i18n="ink_strength">Ink Strength</span>: <span id="ink-value" class="text-white font-bold">65%</span>
+          <input id="ink-slider" type="range" min="0" max="100" value="65" class="w-full mt-1.5" />
+        </label>
+        <label for="screentone-slider" class="block text-xs font-medium text-zinc-300">
+          <span data-i18n="screentone">Screentone</span>: <span id="screentone-value" class="text-white font-bold">55%</span>
+          <input id="screentone-slider" type="range" min="0" max="100" value="55" class="w-full mt-1.5" />
+        </label>
+      </div>
+
+      <!-- Effect editor (effect mode only) -->
+      <div id="speedline-editor" class="border-t border-zinc-800 pt-3 space-y-2">
+        <label class="block text-xs text-zinc-300"><span data-i18n="effect_scale">Effect scale</span> <span id="speed-scale-value" class="font-bold text-white">100%</span>
+          <input id="speed-scale" type="range" min="40" max="220" value="100" class="w-full mt-1.5" />
+        </label>
+        <label class="block text-xs text-zinc-300"><span data-i18n="opacity">Opacity</span> <span id="speed-opacity-value" class="font-bold text-white">65%</span>
+          <input id="speed-opacity" type="range" min="0" max="100" value="65" class="w-full mt-1.5" />
+        </label>
+        <label class="block text-xs text-zinc-300"><span data-i18n="density">Density</span> <span id="speed-density-value" class="font-bold text-white">112</span>
+          <input id="speed-density" type="range" min="20" max="200" value="112" class="w-full mt-1.5" />
+        </label>
+        <label class="block text-xs text-zinc-300"><span data-i18n="length">Length</span> <span id="speed-length-value" class="font-bold text-white">88%</span>
+          <input id="speed-length" type="range" min="40" max="150" value="88" class="w-full mt-1.5" />
+        </label>
+        <label class="block text-xs text-zinc-300"><span data-i18n="thickness">Thickness</span> <span id="speed-thickness-value" class="font-bold text-white">100%</span>
+          <input id="speed-thickness" type="range" min="20" max="300" value="100" class="w-full mt-1.5" />
+        </label>
+        <label class="block text-xs text-zinc-300"><span data-i18n="angle">Angle</span> <span id="speed-angle-value" class="font-bold text-white">0°</span>
+          <input id="speed-angle" type="range" min="-180" max="180" value="0" class="w-full mt-1.5" />
+        </label>
+        <div class="flex items-center justify-between gap-2">
+          <label for="speed-color" class="text-xs text-zinc-300" data-i18n="ink_color">Ink color</label>
+          <input id="speed-color" type="color" value="#000000" class="w-8 h-7 cursor-pointer" title="Effect color" data-i18n-title="effect_color" />
+        </div>
+        <div class="flex items-center gap-2 pt-1">
+          <button id="speed-seed" class="px-3 py-1.5 text-xs font-semibold bg-zinc-800 text-zinc-400 border border-zinc-700" data-i18n="new_pattern">New pattern</button>
+          <button id="speed-front" aria-pressed="false" class="px-3 py-1.5 text-xs font-semibold bg-zinc-800 text-zinc-400 border border-zinc-700" data-i18n="on_top">On top</button>
+          <button id="speed-reset" class="px-3 py-1.5 text-xs font-semibold bg-zinc-800 text-zinc-400 border border-zinc-700" data-i18n="reset">Reset</button>
+        </div>
+        <div class="pt-1">
+          <div class="text-[11px] font-semibold text-zinc-400 uppercase tracking-wide mb-1" data-i18n="presets">Presets</div>
+          <div class="flex flex-wrap items-center gap-1">
+            <button data-preset="classic" class="px-3 py-1.5 text-xs font-semibold bg-zinc-800 text-zinc-400 border border-zinc-700" data-i18n="preset_classic">Classic</button>
+            <button data-preset="hard" class="px-3 py-1.5 text-xs font-semibold bg-zinc-800 text-zinc-400 border border-zinc-700" data-i18n="preset_hard">Hard</button>
+            <button data-preset="sparse" class="px-3 py-1.5 text-xs font-semibold bg-zinc-800 text-zinc-400 border border-zinc-700" data-i18n="preset_sparse">Sparse</button>
+            <button data-preset="reverse" class="px-3 py-1.5 text-xs font-semibold bg-zinc-800 text-zinc-400 border border-zinc-700" data-i18n="preset_reverse">Reverse</button>
+          </div>
+        </div>
+      </div>
+      </aside>
+
+      <div class="action-bar">
+        <button id="btn-reset-transforms" title="Reset zoom and position for all panel images" data-i18n="reset_zoom" data-i18n-title="reset_zoom_title">
+          Reset Zoom/Pos
+        </button>
+        <button id="btn-clear" title="Clear all uploaded images" data-i18n="clear_panels" data-i18n-title="clear_panels_title">
+          Clear Panels
+        </button>
+        <button id="btn-export" class="bg-emerald-600 text-white flex items-center gap-1.5">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3" />
+          </svg>
+          <span data-i18n="export_png">Export PNG</span>
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <div
+    id="toast"
+    class="fixed bottom-6 left-1/2 -translate-x-1/2 bg-zinc-900 border border-zinc-700 text-white text-xs font-medium px-4 py-2 rounded-full shadow-2xl opacity-0 pointer-events-none transition-opacity duration-300 z-[100]"
+  >
+    Action completed
+  </div>
+
+  <script>
+        const state = {
+      activePanel: 'left',
+      editingMode: 'image',
+      mangaFilter: true,
+      speedLines: true,
+      bubbles: true,
+      bgMode: 'transparent',
+      bgColor: '#ffffff',
+      panelFilters: {
+        left: { inkStrength: 65, screentone: 55 },
+        center: { inkStrength: 65, screentone: 55 },
+        right: { inkStrength: 65, screentone: 55 }
+      },
+      images: {
+        left: null,
+        center: null,
+        right: null
+      },
+      originalSrcs: {
+        left: null,
+        center: null,
+        right: null
+      },
+      storedSrcs: {
+        left: null,
+        center: null,
+        right: null
+      },
+      filteredCanvases: {
+        left: null,
+        center: null,
+        right: null
+      },
+      filteredSrcs: {
+        left: null,
+        center: null,
+        right: null
+      },
+      transforms: {
+        left: { offsetX: 0, offsetY: 0, scale: 1 },
+        center: { offsetX: 0, offsetY: 0, scale: 1 },
+        right: { offsetX: 0, offsetY: 0, scale: 1 }
+      },
+      speedLineSettings: {
+        left: { offsetX: 0, offsetY: 0, scale: 1, opacity: 0.65, layer: 'back', focusX: 0.165, focusY: 0.35, density: 112, length: 0.88, thickness: 1, angle: 0, color: '#000000', seed: 17 },
+        center: { offsetX: 0, offsetY: 0, scale: 1, opacity: 0.65, layer: 'back', focusX: 0.515, focusY: 0.35, density: 96, length: 0.88, thickness: 1, angle: 0, color: '#000000', seed: 43 },
+        right: { offsetX: 0, offsetY: 0, scale: 1, opacity: 0.65, layer: 'back', focusX: 0.845, focusY: 0.35, density: 116, length: 0.88, thickness: 1, angle: 0, color: '#000000', seed: 79 }
+      }
+    };
+
+    const mangaStage = document.getElementById('manga-stage');
+    let wmHidden = false;
+    window.hideWatermark = () => {
+      wmHidden = true;
+      document.getElementById('watermark').style.display = 'none';
+    };
+    const fileInput = document.getElementById('panel-file-input');
+    const bubblesLayer = document.getElementById('bubbles-layer');
+    const toastEl = document.getElementById('toast');
+
+    const btnToggleFilter = document.getElementById('toggle-filter');
+    const btnToggleSpeedlines = document.getElementById('toggle-speedlines');
+    const btnToggleBubbles = document.getElementById('toggle-bubbles');
+    const inkSlider = document.getElementById('ink-slider');
+    const inkValue = document.getElementById('ink-value');
+    const screentoneSlider = document.getElementById('screentone-slider');
+    const screentoneValue = document.getElementById('screentone-value');
+    const btnResetTransforms = document.getElementById('btn-reset-transforms');
+    const btnClear = document.getElementById('btn-clear');
+    const btnExport = document.getElementById('btn-export');
+    const editModeGroup = document.getElementById('edit-mode');
+    const editModeButtons = [...editModeGroup.querySelectorAll('button')];
+    const filterControls = document.getElementById('filter-controls');
+    const speedlineEditor = document.getElementById('speedline-editor');
+    const speedScale = document.getElementById('speed-scale');
+    const speedScaleValue = document.getElementById('speed-scale-value');
+    const speedOpacity = document.getElementById('speed-opacity');
+    const speedOpacityValue = document.getElementById('speed-opacity-value');
+    const speedDensity = document.getElementById('speed-density');
+    const speedDensityValue = document.getElementById('speed-density-value');
+    const speedLength = document.getElementById('speed-length');
+    const speedLengthValue = document.getElementById('speed-length-value');
+    const speedThickness = document.getElementById('speed-thickness');
+    const speedThicknessValue = document.getElementById('speed-thickness-value');
+    const speedAngle = document.getElementById('speed-angle');
+    const speedAngleValue = document.getElementById('speed-angle-value');
+    const speedColor = document.getElementById('speed-color');
+    const speedSeed = document.getElementById('speed-seed');
+    const speedFront = document.getElementById('speed-front');
+    const speedReset = document.getElementById('speed-reset');
+    const speedPresets = [...document.querySelectorAll('[data-preset]')];
+    const focusHandle = document.getElementById('focus-handle');
+    const bgModeSelect = document.getElementById('bg-mode');
+    const bgColorInput = document.getElementById('bg-color');
+
+    const langSelect = document.getElementById('langSelect');
+    const LANG = localStorage.getItem('domain-lang') || 'id';
+    let i18n = {};
+    langSelect.value = LANG;
+    langSelect.addEventListener('change', () => {
+      localStorage.setItem('domain-lang', langSelect.value);
+      location.reload();
+    });
+
+    function t(key, vars) {
+      let s = i18n[key] || '';
+      if (vars) Object.entries(vars).forEach(([k, v]) => { s = s.replace(`{${k}}`, v); });
+      return s || key;
+    }
+
+    async function loadLang() {
+      try {
+        const all = await (await fetch('lang.json')).json();
+        i18n = Object.assign({}, all.en || {}, all[LANG] || {});
+        document.documentElement.lang = LANG;
+        document.querySelectorAll('[data-i18n]').forEach(el => {
+          if (i18n[el.dataset.i18n]) el.textContent = i18n[el.dataset.i18n];
+        });
+        document.querySelectorAll('[data-i18n-title]').forEach(el => {
+          const key = el.dataset.i18nTitle;
+          if (i18n[key]) el.title = i18n[key];
+        });
+        document.title = i18n.title || document.title;
+        // Bubble template text is language-specific, but user edits win.
+        reapplySavedBubbles();
+      } catch (e) {}
+    }
+    loadLang();
+
+    function reapplySavedBubbles() {
+      let data;
+      try { data = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'); } catch (e) { data = null; }
+      if (!data || !data.bubbleLayout) return;
+      Object.entries(data.bubbleLayout).forEach(([id, v]) => {
+        const bubble = document.getElementById(id);
+        if (!bubble || typeof v.text !== 'string') return;
+        bubble.querySelector('.bubble-text').innerText = v.text;
+      });
+    }
+
+    let toastTimer = null;
+    let saveWarned = false;
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.remove('opacity-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.add('opacity-0'), 2400);
+    }
+
+    // localStorage caps at ~5 MB, so persist a downscaled copy of each panel image.
+    const STORE_MAX = 700;
+    function makeStoredSrc(img) {
+      const scale = Math.min(1, STORE_MAX / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.width * scale));
+      c.height = Math.max(1, Math.round(img.height * scale));
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      return c.toDataURL('image/png');
+    }
+
+    const STORAGE_KEY = 'domain-expansion-studio-state';
+    let saveTimer = null;
+    function saveState() {
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => {
+        try {
+          const data = {
+            mangaFilter: state.mangaFilter,
+            speedLines: state.speedLines,
+            bubbles: state.bubbles,
+            bgMode: state.bgMode,
+            bgColor: state.bgColor,
+            activePanel: state.activePanel,
+            editingMode: state.editingMode,
+            panelFilters: state.panelFilters,
+            transforms: state.transforms,
+            speedLineSettings: state.speedLineSettings,
+            originalSrcs: state.storedSrcs,
+            bubbleLayout: {}
+          };
+          document.querySelectorAll('.speech-bubble').forEach((b) => {
+            data.bubbleLayout[b.id] = { left: b.style.left, top: b.style.top, text: b.querySelector('.bubble-text').innerText };
+          });
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+        } catch (e) {
+          if (!saveWarned) { saveWarned = true; showToast(t('toast_storage_full')); }
+        }
+      }, 300);
+    }
+
+    function loadState() {
+      let data;
+      try { data = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'); } catch (e) { data = null; }
+      if (!data) return false;
+      state.mangaFilter = data.mangaFilter !== false;
+      state.speedLines = data.speedLines !== false;
+      state.bubbles = data.bubbles !== false;
+      state.bgMode = data.bgMode === 'solid' ? 'solid' : 'transparent';
+      state.bgColor = typeof data.bgColor === 'string' ? data.bgColor : '#ffffff';
+      if (data.activePanel) state.activePanel = data.activePanel;
+      if (data.editingMode) state.editingMode = data.editingMode === 'speedlines' && !state.speedLines ? 'image' : (data.editingMode === 'speedlines' ? 'speedlines' : 'image');
+      if (data.panelFilters) Object.assign(state.panelFilters, data.panelFilters);
+      if (data.transforms) Object.assign(state.transforms, data.transforms);
+      if (data.speedLineSettings) {
+        Object.entries(data.speedLineSettings).forEach(([key, v]) => {
+          if (state.speedLineSettings[key]) Object.assign(state.speedLineSettings[key], v);
+        });
+      }
+      if (data.originalSrcs) {
+        Object.assign(state.originalSrcs, data.originalSrcs);
+        Object.assign(state.storedSrcs, data.originalSrcs);
+      }
+      if (data.bubbleLayout) {
+        Object.entries(data.bubbleLayout).forEach(([id, v]) => {
+          const bubble = document.getElementById(id);
+          if (!bubble) return;
+          if (v.left) bubble.style.left = v.left;
+          if (v.top) bubble.style.top = v.top;
+          if (typeof v.text === 'string') bubble.querySelector('.bubble-text').innerText = v.text;
+        });
+      }
+      return true;
+    }
+
+    function applyBackground() {
+      const solid = state.bgMode === 'solid';
+      mangaStage.classList.toggle('solid-bg', solid);
+      mangaStage.classList.toggle('transparency-grid', !solid);
+      if (solid) mangaStage.style.setProperty('--bg-solid', state.bgColor);
+      bgColorInput.classList.toggle('hidden', !solid);
+    }
+
+        function updateToggleButton(btn, key, isActive) {
+      if (!btn) return;
+      btn.dataset.active = String(isActive);
+      btn.setAttribute('aria-pressed', String(isActive));
+      btn.textContent = i18n[key] || key;
+      btn.className = isActive
+        ? 'px-3 py-1.5 text-xs font-semibold bg-emerald-600 text-white border border-emerald-500 transition cursor-pointer'
+        : 'px-3 py-1.5 text-xs font-semibold bg-zinc-800 text-zinc-400 border border-zinc-700 transition cursor-pointer';
+    }
+
+        function applyMangaFilterToAll(reprocess = false) {
+      mangaStage.classList.toggle('manga-filter-on', state.mangaFilter);
+      ['left', 'center', 'right'].forEach((key) => updatePanelDisplay(key, reprocess));
+    }
+
+        const DEFAULT_FOCUS = { left: [0.165, 0.35], center: [0.515, 0.35], right: [0.845, 0.35] };
+
+    const PANEL_POLYS = (w, h) => ({
+      left: [[0, 0], [w * 0.342, 0], [w * 0.312, h], [0, h]],
+      center: [[w * 0.342, 0], [w * 0.696, 0], [w * 0.666, h], [w * 0.312, h]],
+      right: [[w * 0.696, 0], [w, 0], [w, h], [w * 0.666, h]]
+    });
+
+    function drawSpeedLinesOnContext(ctx, w, h, onlyPanel = null) {
+      const polys = PANEL_POLYS(w, h);
+      const panels = [
+        { key: 'left', seed: 17 },
+        { key: 'center', seed: 43 },
+        { key: 'right', seed: 79 }
+      ];
+
+      const rand = (n) => {
+        const v = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
+        return v - Math.floor(v);
+      };
+
+      panels.filter(panel => !onlyPanel || panel.key === onlyPanel).forEach((panel) => {
+        const poly = polys[panel.key];
+        const xs = poly.map(p => p[0]);
+        const panelLeft = Math.min(...xs);
+        const panelRight = Math.max(...xs);
+        const panelWidth = panelRight - panelLeft;
+        const cfg = state.speedLineSettings[panel.key] || {};
+        const seed = (cfg.seed ?? panel.seed);
+        const def = DEFAULT_FOCUS[panel.key] || [0.5, 0.35];
+        const fx = w * (cfg.focusX ?? def[0]);
+        const fy = h * (cfg.focusY ?? def[1]);
+        const maxR = Math.hypot(panelWidth, h) * (cfg.length ?? 0.88);
+        const density = cfg.density ?? 112;
+        const thick = cfg.thickness ?? 1;
+        const rgb = hexToRgb(cfg.color || '#000000');
+
+        ctx.save();
+
+        const canopy = ctx.createLinearGradient(0, 0, 0, h * 0.62);
+        canopy.addColorStop(0, `rgba(${rgb},0.82)`);
+        canopy.addColorStop(0.18, `rgba(${rgb},0.62)`);
+        canopy.addColorStop(0.48, `rgba(${rgb},0.20)`);
+        canopy.addColorStop(1, `rgba(${rgb},0)`);
+        ctx.fillStyle = canopy;
+        ctx.fillRect(panelLeft, 0, panelWidth, h * 0.62);
+
+        ctx.fillStyle = `rgba(${rgb},0.72)`;
+        ctx.beginPath();
+        ctx.moveTo(panelLeft, 0);
+        for (let i = 0; i <= 34; i++) {
+          const x = panelLeft + (i / 34) * panelWidth;
+          const dip = h * (0.075 + rand(seed + i * 3) * 0.16);
+          ctx.lineTo(x, dip);
+          ctx.lineTo(x + panelWidth / 68, dip * (0.42 + rand(seed + i * 5) * 0.38));
+        }
+        ctx.lineTo(panelRight, 0);
+        ctx.closePath();
+        ctx.fill();
+
+        for (let i = 0; i < 190; i++) {
+          const r = rand(seed + i * 1.71);
+          const x = panelLeft + r * panelWidth;
+          const len = h * (0.055 + rand(seed + i * 2.91) * 0.30);
+          ctx.beginPath();
+          ctx.moveTo(x, -2);
+          ctx.lineTo(x + (rand(seed + i * 4.13) - 0.5) * 13, len);
+          ctx.strokeStyle = `rgba(${rgb},${0.22 + r * 0.54})`;
+          ctx.lineWidth = (0.65 + rand(seed + i * 6.3) * 2.1) * thick;
+          ctx.stroke();
+        }
+
+        // Rays stop short of the face so it stays legible.
+        for (let i = 0; i < density; i++) {
+          const angle = (i / density) * Math.PI * 2 + (rand(seed + i) - 0.5) * 0.075;
+          const dx = Math.cos(angle);
+          const dy = Math.sin(angle);
+          const inner = Math.min(panelWidth, h) * (0.115 + rand(seed + i * 2.2) * 0.12);
+          const outer = maxR * (0.72 + rand(seed + i * 3.7) * 0.34);
+          const spread = (1.5 + rand(seed + i * 5.1) * 7.5) * thick;
+          const sx = fx + dx * inner;
+          const sy = fy + dy * inner;
+          const ex = fx + dx * outer;
+          const ey = fy + dy * outer;
+          const px = -dy * spread;
+          const py = dx * spread;
+
+          ctx.beginPath();
+          ctx.moveTo(sx - px * 0.25, sy - py * 0.25);
+          ctx.lineTo(ex - px, ey - py);
+          ctx.lineTo(ex + px, ey + py);
+          ctx.lineTo(sx + px * 0.25, sy + py * 0.25);
+          ctx.closePath();
+          ctx.fillStyle = i % 5 === 0 ? `rgba(${rgb},0.78)` : `rgba(${rgb},0.34)`;
+          ctx.fill();
+        }
+
+        for (let i = 0; i < 38; i++) {
+          const angle = (i / 38) * Math.PI * 2 + (rand(seed + 900 + i) - 0.5) * 0.22;
+          const inner = Math.min(panelWidth, h) * (0.27 + rand(seed + 950 + i) * 0.18);
+          const outer = maxR * (0.62 + rand(seed + 990 + i) * 0.32);
+          const sx = fx + Math.cos(angle) * inner;
+          const sy = fy + Math.sin(angle) * inner;
+          const ex = fx + Math.cos(angle) * outer;
+          const ey = fy + Math.sin(angle) * outer;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(ex, ey);
+          ctx.strokeStyle = `rgba(255,255,255,${0.22 + rand(seed + i * 7) * 0.48})`;
+          ctx.lineWidth = (0.7 + rand(seed + i * 9) * 2.0) * thick;
+          ctx.stroke();
+        }
+
+        for (let i = 0; i < 54; i++) {
+          const x = panelLeft + rand(seed + 1200 + i * 2) * panelWidth;
+          const y = rand(seed + 1300 + i * 3) * h * 0.48;
+          const len = 12 + rand(seed + 1400 + i) * 74;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x + (rand(seed + 1500 + i) - 0.5) * 18, y + len);
+          ctx.strokeStyle = `rgba(${rgb},${0.25 + rand(seed + i * 11) * 0.48})`;
+          ctx.lineWidth = (0.8 + rand(seed + i * 13) * 2.4) * thick;
+          ctx.stroke();
+        }
+
+        for (let i = 0; i < 72; i++) {
+          const x = panelLeft + rand(seed + 1800 + i * 2) * panelWidth;
+          const y = rand(seed + 1900 + i * 3) * h * 0.43;
+          const radius = (0.6 + rand(seed + 2000 + i) * 2.0) * thick;
+          ctx.fillStyle = i % 4 === 0 ? 'rgba(255,255,255,0.72)' : `rgba(${rgb},0.76)`;
+          ctx.beginPath();
+          ctx.ellipse(x, y, radius * 1.4, radius, rand(i) * Math.PI, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.restore();
+      });
+    }
+
+    function hexToRgb(hex) {
+      const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex || '#000000');
+      if (!m) return '0,0,0';
+      return `${parseInt(m[1], 16)},${parseInt(m[2], 16)},${parseInt(m[3], 16)}`;
+    }
+
+    const panelKeys = ['left', 'center', 'right'];
+    const panelCanvases = {};
+
+    function drawPanelSpeedLines(panelKey, canvas, exportScaleX = 1, exportScaleY = 1) {
+      const settings = state.speedLineSettings[panelKey];
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width, h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+      if (!state.speedLines || settings.opacity <= 0) return;
+      const cfg = state.speedLineSettings[panelKey];
+      const poly = PANEL_POLYS(w, h)[panelKey];
+      const focus = [w * (cfg.focusX ?? 0.5), h * (cfg.focusY ?? 0.35)];
+
+      ctx.save();
+      // Clip to this panel so its effect never bleeds into the neighbours.
+      ctx.beginPath();
+      poly.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+      ctx.closePath();
+      ctx.clip();
+
+      ctx.globalAlpha = settings.opacity;
+      ctx.translate(focus[0] + settings.offsetX * exportScaleX, focus[1] + settings.offsetY * exportScaleY);
+      ctx.rotate((settings.angle || 0) * Math.PI / 180);
+      ctx.scale(settings.scale, settings.scale);
+      ctx.translate(-focus[0], -focus[1]);
+      drawSpeedLinesOnContext(ctx, w, h, panelKey);
+      ctx.restore();
+    }
+
+    function syncSpeedLineCanvases() {
+      const rect = mangaStage.getBoundingClientRect();
+      panelKeys.forEach((key) => {
+        const canvas = panelCanvases[key];
+        if (!canvas) return;
+        canvas.width = Math.max(1, Math.round(rect.width));
+        canvas.height = Math.max(1, Math.round(rect.height));
+        const settings = state.speedLineSettings[key];
+        // 1 = behind the panel image, 3 = in front of it. Panels sit at z 2.
+        canvas.style.zIndex = settings.layer === 'front' ? '3' : '1';
+        drawPanelSpeedLines(key, canvas);
+      });
+    }
+
+    window.addEventListener('resize', () => {
+      syncSpeedLineCanvases();
+      panelKeys.forEach(key => sizePanelImage(key));
+    });
+
+        function applyTransform(panelKey) {
+      const imgEl = document.getElementById(`img-${panelKey}`);
+      if (!imgEl) return;
+      const t = state.transforms[panelKey];
+      imgEl.style.transform = `translate(calc(-50% + ${t.offsetX}px), calc(-50% + ${t.offsetY}px)) scale(${t.scale})`;
+    }
+
+    function setActivePanel(key) {
+      state.activePanel = key;
+      document.querySelectorAll('.manga-panel').forEach(el => el.classList.toggle('panel-selected', el.dataset.panel === key));
+      document.querySelectorAll('[data-highlight-panel]').forEach(el => el.classList.toggle('active', el.dataset.highlightPanel === key));
+      panelKeys.forEach(k => {
+        const c = panelCanvases[k];
+        if (c) c.classList.toggle('draggable', state.editingMode === 'speedlines' && k === key);
+      });
+      refreshSpeedControls();
+      refreshPanelFilterControls();
+    }
+
+    function setEditingMode(mode) {
+      state.editingMode = mode;
+      if (mode === 'speedlines' && !state.speedLines) {
+        state.speedLines = true;
+        updateToggleButton(btnToggleSpeedlines, 'effect', true);
+        syncSpeedLineCanvases();
+      }
+      editModeButtons.forEach(btn => {
+        const on = btn.dataset.mode === mode;
+        btn.setAttribute('aria-pressed', String(on));
+        btn.className = on
+          ? 'px-3 py-1.5 text-xs font-semibold bg-emerald-600 text-white border border-zinc-700 transition cursor-pointer'
+          : 'px-3 py-1.5 text-xs font-semibold bg-zinc-800 text-zinc-400 border border-zinc-700 border-l-0 transition cursor-pointer';
+      });
+      document.querySelectorAll('.manga-panel').forEach(panel => panel.classList.toggle('speedline-editing', mode === 'speedlines'));
+      panelKeys.forEach(k => {
+        const c = panelCanvases[k];
+        if (c) c.classList.toggle('draggable', mode === 'speedlines' && k === state.activePanel);
+      });
+      if (filterControls) filterControls.classList.toggle('hidden', !state.mangaFilter || mode !== 'image');
+      if (speedlineEditor) speedlineEditor.classList.toggle('hidden', mode !== 'speedlines');
+      refreshSpeedControls();
+      updateFocusHandle();
+      saveState();
+    }
+
+    function refreshPanelFilterControls() {
+      const cfg = state.panelFilters[state.activePanel];
+      if (!cfg) return;
+      inkSlider.value = cfg.inkStrength;
+      screentoneSlider.value = cfg.screentone;
+      inkValue.textContent = `${cfg.inkStrength}%`;
+      screentoneValue.textContent = `${cfg.screentone}%`;
+    }
+
+    function refreshSpeedControls() {
+      if (!speedScale || !speedOpacity || !speedScaleValue || !speedOpacityValue) return;
+      const cfg = state.speedLineSettings[state.activePanel];
+      if (!cfg) return;
+      speedScale.value = Math.round(cfg.scale * 100);
+      speedScaleValue.textContent = `${speedScale.value}%`;
+      speedOpacity.value = Math.round(cfg.opacity * 100);
+      speedOpacityValue.textContent = `${speedOpacity.value}%`;
+      speedDensity.value = cfg.density;
+      speedDensityValue.textContent = cfg.density;
+      speedLength.value = Math.round(cfg.length * 100);
+      speedLengthValue.textContent = `${speedLength.value}%`;
+      speedThickness.value = Math.round(cfg.thickness * 100);
+      speedThicknessValue.textContent = `${speedThickness.value}%`;
+      speedAngle.value = cfg.angle;
+      speedAngleValue.textContent = `${cfg.angle}°`;
+      speedColor.value = cfg.color;
+      setLayerButton(cfg.layer === 'front');
+      updateFocusHandle();
+    }
+
+    function setLayerButton(onTop) {
+      if (!speedFront) return;
+      speedFront.setAttribute('aria-pressed', String(onTop));
+      speedFront.className = onTop
+        ? 'px-3 py-1.5 text-xs font-semibold bg-emerald-600 text-white border border-zinc-700 transition cursor-pointer'
+        : 'px-3 py-1.5 text-xs font-semibold bg-zinc-800 text-zinc-400 border border-zinc-700 transition cursor-pointer';
+    }
+
+    function updateFocusHandle() {
+      if (!focusHandle) return;
+      const show = state.editingMode === 'speedlines' && state.speedLines;
+      focusHandle.classList.toggle('hidden', !show);
+      if (!show) return;
+      const cfg = state.speedLineSettings[state.activePanel];
+      const def = DEFAULT_FOCUS[state.activePanel] || [0.5, 0.35];
+      focusHandle.style.left = `${(cfg.focusX ?? def[0]) * 100}%`;
+      focusHandle.style.top = `${(cfg.focusY ?? def[1]) * 100}%`;
+    }
+
+    panelKeys.forEach(key => {
+      const panel = document.getElementById(`panel-${key}`);
+      const canvas = document.createElement('canvas');
+      canvas.className = 'speedlines-canvas';
+      canvas.dataset.speedlinesPanel = key;
+      // On the stage, not in the clipped panel, so a moved effect isn't cut off.
+      // The panel polygon is enforced by the draw routine's own clip.
+      mangaStage.appendChild(canvas);
+      panelCanvases[key] = canvas;
+      let dragging = false, lastX = 0, lastY = 0;
+      canvas.addEventListener('pointerdown', (e) => {
+        if (state.editingMode !== 'speedlines') return;
+        setActivePanel(key);
+        dragging = true; lastX = e.clientX; lastY = e.clientY;
+        canvas.setPointerCapture(e.pointerId);
+        e.preventDefault();
+      });
+      canvas.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        const cfg = state.speedLineSettings[key];
+        cfg.offsetX += e.clientX - lastX; cfg.offsetY += e.clientY - lastY;
+        lastX = e.clientX; lastY = e.clientY;
+        drawPanelSpeedLines(key, canvas);
+        saveState();
+      });
+      canvas.addEventListener('pointerup', () => { dragging = false; });
+      canvas.addEventListener('pointercancel', () => { dragging = false; });
+    });
+
+    editModeButtons.forEach(btn => btn.addEventListener('click', () => setEditingMode(btn.dataset.mode)));
+    speedScale.addEventListener('input', () => {
+      const cfg = state.speedLineSettings[state.activePanel]; cfg.scale = Number(speedScale.value) / 100;
+      speedScaleValue.textContent = `${speedScale.value}%`; syncSpeedLineCanvases(); saveState();
+    });
+    speedOpacity.addEventListener('input', () => {
+      const cfg = state.speedLineSettings[state.activePanel]; cfg.opacity = Number(speedOpacity.value) / 100;
+      speedOpacityValue.textContent = `${speedOpacity.value}%`; syncSpeedLineCanvases(); saveState();
+    });
+    // Full default settings per panel — used by the Reset button.
+    const SPEED_DEFAULTS = {
+      left: { offsetX: 0, offsetY: 0, scale: 1, opacity: 0.65, layer: 'back', focusX: 0.165, focusY: 0.35, density: 112, length: 0.88, thickness: 1, angle: 0, color: '#000000', seed: 17 },
+      center: { offsetX: 0, offsetY: 0, scale: 1, opacity: 0.65, layer: 'back', focusX: 0.515, focusY: 0.35, density: 96, length: 0.88, thickness: 1, angle: 0, color: '#000000', seed: 43 },
+      right: { offsetX: 0, offsetY: 0, scale: 1, opacity: 0.65, layer: 'back', focusX: 0.845, focusY: 0.35, density: 116, length: 0.88, thickness: 1, angle: 0, color: '#000000', seed: 79 }
+    };
+
+    function resetSpeedSettings(panelKey) {
+      Object.assign(state.speedLineSettings[panelKey], SPEED_DEFAULTS[panelKey]);
+      refreshSpeedControls();
+      syncSpeedLineCanvases();
+      saveState();
+    }
+
+    const PRESETS = {
+      classic: { scale: 1, opacity: 0.65, density: 112, length: 0.88, thickness: 1, angle: 0, color: '#000000', layer: 'back' },
+      hard: { scale: 1.15, opacity: 0.85, density: 180, length: 1.05, thickness: 1.5, angle: 0, color: '#000000', layer: 'back' },
+      sparse: { scale: 0.9, opacity: 0.45, density: 48, length: 0.7, thickness: 0.8, angle: 0, color: '#000000', layer: 'back' },
+      reverse: { scale: 1, opacity: 0.7, density: 112, length: 0.88, thickness: 1, angle: 180, color: '#ffffff', layer: 'front' }
+    };
+    function applyPreset(name) {
+      const p = PRESETS[name];
+      if (!p) return;
+      Object.assign(state.speedLineSettings[state.activePanel], p);
+      refreshSpeedControls();
+      syncSpeedLineCanvases();
+      saveState();
+    }
+    speedPresets.forEach(btn => btn.addEventListener('click', () => applyPreset(btn.dataset.preset)));
+
+    const bindSpeed = (el, valEl, apply, fmt) => {
+      el.addEventListener('input', () => {
+        const cfg = state.speedLineSettings[state.activePanel];
+        apply(cfg, el.value);
+        valEl.textContent = fmt(el.value);
+        syncSpeedLineCanvases();
+        saveState();
+      });
+    };
+    bindSpeed(speedDensity, speedDensityValue, (c, v) => { c.density = Number(v); }, v => `${v}`);
+    bindSpeed(speedLength, speedLengthValue, (c, v) => { c.length = Number(v) / 100; }, v => `${v}%`);
+    bindSpeed(speedThickness, speedThicknessValue, (c, v) => { c.thickness = Number(v) / 100; }, v => `${v}%`);
+    bindSpeed(speedAngle, speedAngleValue, (c, v) => { c.angle = Number(v); }, v => `${v}°`);
+    speedColor.addEventListener('input', () => {
+      state.speedLineSettings[state.activePanel].color = speedColor.value;
+      syncSpeedLineCanvases();
+      saveState();
+    });
+    speedSeed.addEventListener('click', () => {
+      const cfg = state.speedLineSettings[state.activePanel];
+      cfg.seed = Math.floor(Math.random() * 100000);
+      syncSpeedLineCanvases();
+      saveState();
+    });
+    speedFront.addEventListener('click', () => {
+      const cfg = state.speedLineSettings[state.activePanel];
+      cfg.layer = cfg.layer === 'front' ? 'back' : 'front';
+      setLayerButton(cfg.layer === 'front');
+      syncSpeedLineCanvases();
+      saveState();
+    });
+    speedReset.addEventListener('click', () => resetSpeedSettings(state.activePanel));
+
+    if (focusHandle) {
+      let dragging = false;
+      focusHandle.addEventListener('pointerdown', (e) => {
+        dragging = true;
+        focusHandle.setPointerCapture(e.pointerId);
+        e.preventDefault();
+      });
+      focusHandle.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        const rect = mangaStage.getBoundingClientRect();
+        const cfg = state.speedLineSettings[state.activePanel];
+        cfg.focusX = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+        cfg.focusY = Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height));
+        updateFocusHandle();
+        syncSpeedLineCanvases();
+        saveState();
+      });
+      focusHandle.addEventListener('pointerup', () => { dragging = false; });
+      focusHandle.addEventListener('pointercancel', () => { dragging = false; });
+    }
+
+    bgModeSelect.addEventListener('change', () => {
+      state.bgMode = bgModeSelect.value;
+      applyBackground();
+      saveState();
+    });
+    bgColorInput.addEventListener('input', () => {
+      state.bgColor = bgColorInput.value;
+      applyBackground();
+      saveState();
+    });
+    const restored = loadState();
+    bgModeSelect.value = state.bgMode;
+    bgColorInput.value = state.bgColor;
+    applyBackground();
+    updateToggleButton(btnToggleFilter, 'manga_filter', state.mangaFilter);
+    updateToggleButton(btnToggleSpeedlines, 'effect', state.speedLines);
+    updateToggleButton(btnToggleBubbles, 'speech_bubbles', state.bubbles);
+    mangaStage.classList.toggle('manga-filter-on', state.mangaFilter);
+    bubblesLayer.classList.toggle('hidden', !state.bubbles);
+    setActivePanel(state.activePanel);
+    refreshPanelFilterControls();
+    setEditingMode(state.editingMode);
+    syncSpeedLineCanvases();
+
+    if (restored) {
+      ['left', 'center', 'right'].forEach((key) => {
+        const src = state.originalSrcs[key];
+        if (!src) return;
+        const img = new Image();
+        img.onload = () => {
+          state.images[key] = img;
+          state.storedSrcs[key] = src;
+          state.filteredCanvases[key] = null;
+          state.filteredSrcs[key] = null;
+          const imgEl = document.getElementById(`img-${key}`);
+          const halftoneEl = document.getElementById(`halftone-${key}`);
+          if (imgEl) imgEl.classList.remove('hidden');
+          if (halftoneEl) halftoneEl.classList.add('has-image');
+          updatePanelDisplay(key, true);
+          applyTransform(key);
+        };
+        img.src = src;
+      });
+    }
+    saveState();
+
+    fileInput.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file || !state.activePanel) return;
+      const panelKey = state.activePanel;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          state.images[panelKey] = img;
+          state.originalSrcs[panelKey] = ev.target.result;
+          state.storedSrcs[panelKey] = makeStoredSrc(img);
+          state.filteredCanvases[panelKey] = null;
+          state.filteredSrcs[panelKey] = null;
+          state.transforms[panelKey] = { offsetX: 0, offsetY: 0, scale: 1 };
+
+          const imgEl = document.getElementById(`img-${panelKey}`);
+          const halftoneEl = document.getElementById(`halftone-${panelKey}`);
+
+          imgEl.classList.remove('hidden');
+          if (halftoneEl) halftoneEl.classList.add('has-image');
+
+          updatePanelDisplay(panelKey, true);
+          applyTransform(panelKey);
+          saveState();
+          showToast(t('toast_loaded', { panel: panelKey.toUpperCase() }));
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+      fileInput.value = '';
+    });
+
+    document.querySelectorAll('.manga-panel').forEach((panel) => {
+      const key = panel.dataset.panel;
+      let isPanning = false;
+      let lastX = 0, lastY = 0;
+      let lastTap = 0;
+      let initialPinchDist = null;
+      let initialPinchScale = 1;
+
+      panel.addEventListener('click', () => setActivePanel(key));
+      panel.addEventListener('dblclick', () => {
+        if (state.editingMode !== 'image') return;
+        setActivePanel(key);
+        fileInput.click();
+      });
+
+      panel.addEventListener('mousedown', (e) => {
+        if (state.editingMode !== 'image' || !state.images[key]) return;
+        setActivePanel(key);
+        isPanning = true;
+        lastX = e.clientX;
+        lastY = e.clientY;
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!isPanning) return;
+        state.transforms[key].offsetX += e.clientX - lastX;
+        state.transforms[key].offsetY += e.clientY - lastY;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        applyTransform(key);
+        saveState();
+      });
+
+      window.addEventListener('mouseup', () => {
+        isPanning = false;
+      });
+
+      panel.addEventListener('wheel', (e) => {
+        if (state.editingMode !== 'image' || !state.images[key]) return;
+        setActivePanel(key);
+        e.preventDefault();
+        const delta = e.deltaY < 0 ? 0.1 : -0.1;
+        state.transforms[key].scale = Math.min(5, Math.max(0.4, state.transforms[key].scale + delta));
+        applyTransform(key);
+        saveState();
+      }, { passive: false });
+
+      panel.addEventListener('touchstart', (e) => {
+        if (state.editingMode !== 'image') return;
+        if (e.touches.length === 1) {
+          const now = Date.now();
+          if (now - lastTap < 300) {
+            setActivePanel(key);
+            setEditingMode('image');
+            fileInput.click();
+            return;
+          }
+          lastTap = now;
+          if (state.editingMode !== 'image' || !state.images[key]) return;
+          setActivePanel(key);
+          isPanning = true;
+          lastX = e.touches[0].clientX;
+          lastY = e.touches[0].clientY;
+        } else if (e.touches.length === 2 && state.images[key]) {
+          isPanning = false;
+          initialPinchDist = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          );
+          initialPinchScale = state.transforms[key].scale;
+        }
+      }, { passive: true });
+
+      panel.addEventListener('touchmove', (e) => {
+        if (!state.images[key]) return;
+        if (e.touches.length === 1 && isPanning) {
+          state.transforms[key].offsetX += e.touches[0].clientX - lastX;
+          state.transforms[key].offsetY += e.touches[0].clientY - lastY;
+          lastX = e.touches[0].clientX;
+          lastY = e.touches[0].clientY;
+          applyTransform(key);
+          saveState();
+        } else if (e.touches.length === 2 && initialPinchDist) {
+          const dist = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          );
+          state.transforms[key].scale = Math.min(5, Math.max(0.4, initialPinchScale * (dist / initialPinchDist)));
+          applyTransform(key);
+          saveState();
+        }
+      }, { passive: true });
+
+      panel.addEventListener('touchend', () => {
+        isPanning = false;
+        initialPinchDist = null;
+      });
+    });
+
+    btnResetTransforms.addEventListener('click', () => {
+      ['left', 'center', 'right'].forEach((key) => {
+        state.transforms[key] = { offsetX: 0, offsetY: 0, scale: 1 };
+        applyTransform(key);
+      });
+      saveState();
+      showToast(t('toast_zoom_reset'));
+    });
+
+    btnClear.addEventListener('click', () => {
+      ['left', 'center', 'right'].forEach((key) => {
+        state.images[key] = null;
+        state.originalSrcs[key] = null;
+        state.storedSrcs[key] = null;
+        state.filteredCanvases[key] = null;
+        state.filteredSrcs[key] = null;
+        state.transforms[key] = { offsetX: 0, offsetY: 0, scale: 1 };
+        const imgEl = document.getElementById(`img-${key}`);
+        const halftoneEl = document.getElementById(`halftone-${key}`);
+        if (imgEl) {
+          imgEl.src = '';
+          imgEl.classList.add('hidden');
+        }
+        if (halftoneEl) halftoneEl.classList.remove('has-image');
+      });
+      saveState();
+      showToast(t('toast_cleared'));
+    });
+
+        function processMangaImage(imgObj, inkStrengthPct, screentonePct) {
+      const maxDim = 900;
+      let w = imgObj.naturalWidth || imgObj.width;
+      let h = imgObj.naturalHeight || imgObj.height;
+      if (w > maxDim || h > maxDim) {
+        const ratio = Math.min(maxDim / w, maxDim / h);
+        w = Math.round(w * ratio);
+        h = Math.round(h * ratio);
+      }
+
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(imgObj, 0, 0, w, h);
+
+      const imageData = ctx.getImageData(0, 0, w, h);
+      const data = imageData.data;
+      const len = w * h;
+
+      // Composite RGB against white for filter calculations, but KEEP the source alpha.
+      // This prevents transparent PNG pixels from being turned into opaque black pixels.
+      const lum = new Float32Array(len);
+      const sourceAlpha = new Uint8Array(len);
+      for (let i = 0; i < len; i++) {
+        const idx = i * 4;
+        const alpha = data[idx + 3] / 255;
+        sourceAlpha[i] = data[idx + 3];
+        const gray = 0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2];
+        lum[i] = gray * alpha + 255 * (1 - alpha);
+      }
+
+      const ink = inkStrengthPct / 100;           // 0.0 to 1.0
+      const tone = screentonePct / 100;           // 0.0 to 1.0
+      const blackCut = 30 + ink * 70;             // higher ink = deeper solid blacks
+      const whiteCut = 235 - ink * 35;            // higher ink = cleaner pure whites
+      const range = Math.max(1, whiteCut - blackCut);
+      const edgeThresh = 34 - ink * 20;           // lower threshold = bolder ink outlines
+      const dotSize = Math.max(3, Math.round(Math.min(w, h) / 170));
+
+      for (let y = 0; y < h; y++) {
+        const row = y * w;
+        const yUp = (y > 0 ? y - 1 : 0) * w;
+        const yDn = (y < h - 1 ? y + 1 : h - 1) * w;
+
+        for (let x = 0; x < w; x++) {
+          const i = row + x;
+          const idx = i * 4;
+          if (sourceAlpha[i] === 0) continue;
+          const xLt = x > 0 ? x - 1 : 0;
+          const xRt = x < w - 1 ? x + 1 : w - 1;
+
+          const tl = lum[yUp + xLt], tc = lum[yUp + x], tr = lum[yUp + xRt];
+          const ml = lum[row + xLt],                    mr = lum[row + xRt];
+          const bl = lum[yDn + xLt], bc = lum[yDn + x], br = lum[yDn + xRt];
+          const gx = -tl + tr - 2 * ml + 2 * mr - bl + br;
+          const gy = -tl - 2 * tc - tr + bl + 2 * bc + br;
+          const edge = Math.hypot(gx, gy) * 0.25;
+
+          let norm = (lum[i] - blackCut) / range;
+          if (norm < 0) norm = 0;
+          if (norm > 1) norm = 1;
+
+          let out = norm * 255;
+
+          // Optional crisp halftone dot screentone in midtones
+          if (tone > 0 && norm > 0.12 && norm < 0.85) {
+            const cellX = ((x + y) % dotSize) / dotSize - 0.5;
+            const cellY = ((y - x + 10000) % dotSize) / dotSize - 0.5;
+            const dist = Math.hypot(cellX, cellY);
+            const dotR = (1 - norm) * 0.52 * (0.5 + tone * 0.7);
+            const dotVal = dist < dotR ? 0 : 255;
+            out = out * (1 - tone * 0.75) + dotVal * (tone * 0.75);
+          }
+
+          // Snap highlights to pure white & deep shadows to solid black ink
+          if (out > 215 - ink * 25) out = 255;
+          if (out < 38 + ink * 28) out = 0;
+
+          if (edge > edgeThresh) {
+            out = 0;
+          }
+
+          data[idx] = out;
+          data[idx + 1] = out;
+          data[idx + 2] = out;
+          // Preserve partial transparency too (anti-aliased edges, translucent pixels).
+          data[idx + 3] = sourceAlpha[i];
+        }
+      }
+
+      ctx.putImageData(imageData, 0, 0);
+      return canvas;
+    }
+
+    function sizePanelImage(panelKey) {
+      const imgObj = state.images[panelKey];
+      const imgEl = document.getElementById(`img-${panelKey}`);
+      if (!imgObj || !imgEl) return;
+      const rect = mangaStage.getBoundingClientRect();
+      const iw = imgObj.naturalWidth || imgObj.width;
+      const ih = imgObj.naturalHeight || imgObj.height;
+      const cover = Math.max(rect.width / iw, rect.height / ih);
+      // Explicit CSS dimensions keep the exact same image geometry when the
+      // displayed source swaps between the original and its filtered bitmap.
+      imgEl.style.width = `${iw * cover}px`;
+      imgEl.style.height = `${ih * cover}px`;
+      applyTransform(panelKey);
+    }
+
+    function updatePanelDisplay(panelKey, reprocess = false) {
+      const imgObj = state.images[panelKey];
+      const imgEl = document.getElementById(`img-${panelKey}`);
+      if (!imgObj || !imgEl) return;
+      sizePanelImage(panelKey);
+
+      if (state.mangaFilter) {
+        try {
+          if (reprocess || !state.filteredCanvases[panelKey]) {
+            const filteredCanvas = processMangaImage(imgObj, state.panelFilters[panelKey].inkStrength, state.panelFilters[panelKey].screentone);
+            state.filteredCanvases[panelKey] = filteredCanvas;
+            state.filteredSrcs[panelKey] = filteredCanvas.toDataURL('image/png');
+          }
+          imgEl.src = state.filteredSrcs[panelKey];
+          imgEl.style.filter = 'none';
+          imgEl.style.webkitFilter = 'none';
+        } catch (err) {
+          console.warn('Manga pixel filter failed, using CSS fallback:', err);
+          imgEl.src = state.originalSrcs[panelKey];
+          imgEl.style.filter = 'grayscale(100%) contrast(210%) brightness(1.05)';
+          imgEl.style.webkitFilter = 'grayscale(100%) contrast(210%) brightness(1.05)';
+        }
+      } else {
+        imgEl.src = state.originalSrcs[panelKey];
+        imgEl.style.filter = 'none';
+        imgEl.style.webkitFilter = 'none';
+      }
+    }
+
+    btnToggleFilter.addEventListener('click', () => {
+      state.mangaFilter = !state.mangaFilter;
+      updateToggleButton(btnToggleFilter, 'manga_filter', state.mangaFilter);
+      applyMangaFilterToAll(false);
+      if (filterControls) filterControls.classList.toggle('hidden', !state.mangaFilter || state.editingMode !== 'image');
+      saveState();
+    });
+
+    btnToggleSpeedlines.addEventListener('click', () => {
+      state.speedLines = !state.speedLines;
+      updateToggleButton(btnToggleSpeedlines, 'effect', state.speedLines);
+      if (!state.speedLines && state.editingMode === 'speedlines') setEditingMode('image');
+      syncSpeedLineCanvases();
+      saveState();
+    });
+
+    btnToggleBubbles.addEventListener('click', () => {
+      state.bubbles = !state.bubbles;
+      bubblesLayer.classList.toggle('hidden', !state.bubbles);
+      updateToggleButton(btnToggleBubbles, 'speech_bubbles', state.bubbles);
+      saveState();
+    });
+
+    const filterDebounces = {};
+    function scheduleFilterReprocess(panelKey) {
+      clearTimeout(filterDebounces[panelKey]);
+      filterDebounces[panelKey] = setTimeout(() => {
+        if (state.mangaFilter) updatePanelDisplay(panelKey, true);
+      }, 60);
+    }
+
+    inkSlider.addEventListener('input', () => {
+      const cfg = state.panelFilters[state.activePanel];
+      cfg.inkStrength = Number(inkSlider.value);
+      inkValue.textContent = `${cfg.inkStrength}%`;
+      scheduleFilterReprocess(state.activePanel);
+      saveState();
+    });
+
+    screentoneSlider.addEventListener('input', () => {
+      const cfg = state.panelFilters[state.activePanel];
+      cfg.screentone = Number(screentoneSlider.value);
+      screentoneValue.textContent = `${cfg.screentone}%`;
+      scheduleFilterReprocess(state.activePanel);
+      saveState();
+    });
+
+    function makeBubbleInteractive(bubble) {
+      const textEl = bubble.querySelector('.bubble-text');
+      let isDragging = false;
+      let startX = 0;
+      let startY = 0;
+      let initLeft = 0;
+      let initTop = 0;
+
+      const onStart = (clientX, clientY) => {
+        if (bubble.classList.contains('editing')) return;
+        isDragging = true;
+        const stageRect = mangaStage.getBoundingClientRect();
+        startX = clientX;
+        startY = clientY;
+        initLeft = (parseFloat(bubble.style.left) || 0) / 100 * stageRect.width;
+        initTop = (parseFloat(bubble.style.top) || 0) / 100 * stageRect.height;
+      };
+
+      const onMove = (clientX, clientY) => {
+        if (!isDragging) return;
+        const stageRect = mangaStage.getBoundingClientRect();
+        const dx = clientX - startX;
+        const dy = clientY - startY;
+        bubble.style.left = `${((initLeft + dx) / stageRect.width) * 100}%`;
+        bubble.style.top = `${((initTop + dy) / stageRect.height) * 100}%`;
+        saveState();
+      };
+
+      const onEnd = () => {
+        isDragging = false;
+      };
+
+      bubble.addEventListener('mousedown', (e) => {
+        if (bubble.classList.contains('editing')) return;
+        e.preventDefault();
+        onStart(e.clientX, e.clientY);
+      });
+
+      window.addEventListener('mousemove', (e) => onMove(e.clientX, e.clientY));
+      window.addEventListener('mouseup', onEnd);
+
+      bubble.addEventListener('touchstart', (e) => {
+        if (bubble.classList.contains('editing')) return;
+        const t = e.touches[0];
+        onStart(t.clientX, t.clientY);
+      }, { passive: true });
+
+      window.addEventListener('touchmove', (e) => {
+        if (!isDragging) return;
+        const t = e.touches[0];
+        onMove(t.clientX, t.clientY);
+      }, { passive: true });
+
+      window.addEventListener('touchend', onEnd);
+
+      bubble.addEventListener('dblclick', (e) => {
+        e.stopPropagation();
+        bubble.classList.add('editing');
+        textEl.setAttribute('contenteditable', 'true');
+        textEl.focus();
+      });
+
+      textEl.addEventListener('blur', () => {
+        bubble.classList.remove('editing');
+        textEl.setAttribute('contenteditable', 'false');
+        saveState();
+      });
+
+      textEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') textEl.blur();
+      });
+    }
+
+    document.querySelectorAll('.speech-bubble').forEach(makeBubbleInteractive);
+
+    btnExport.addEventListener('click', () => {
+      const exportW = 1600;
+      const exportH = 1000;
+      const outCanvas = document.createElement('canvas');
+      outCanvas.width = exportW;
+      outCanvas.height = exportH;
+      const ctx = outCanvas.getContext('2d');
+
+      ctx.clearRect(0, 0, exportW, exportH);
+      if (state.bgMode === 'solid') {
+        ctx.fillStyle = state.bgColor;
+        ctx.fillRect(0, 0, exportW, exportH);
+      }
+
+      const panelDefs = [
+        {
+          key: 'left',
+          poly: [[0, 0], [exportW * 0.342, 0], [exportW * 0.312, exportH], [0, exportH]]
+        },
+        {
+          key: 'center',
+          poly: [[exportW * 0.342, 0], [exportW * 0.696, 0], [exportW * 0.666, exportH], [exportW * 0.312, exportH]]
+        },
+        {
+          key: 'right',
+          poly: [[exportW * 0.696, 0], [exportW, 0], [exportW, exportH], [exportW * 0.666, exportH]]
+        }
+      ];
+
+      const stageRect = mangaStage.getBoundingClientRect();
+      const scaleFactorX = exportW / stageRect.width;
+      const scaleFactorY = exportH / stageRect.height;
+
+      panelDefs.forEach((p) => {
+        const cfg = state.speedLineSettings[p.key];
+        if (state.speedLines && cfg.layer === 'back') {
+          const effectCanvas = document.createElement('canvas'); effectCanvas.width = exportW; effectCanvas.height = exportH;
+          drawPanelSpeedLines(p.key, effectCanvas, scaleFactorX, scaleFactorY);
+          ctx.drawImage(effectCanvas, 0, 0);
+        }
+        const img = state.images[p.key];
+        if (!img) {
+          if (state.speedLines && cfg.layer === 'front') {
+            const effectCanvas = document.createElement('canvas'); effectCanvas.width = exportW; effectCanvas.height = exportH;
+            drawPanelSpeedLines(p.key, effectCanvas, scaleFactorX, scaleFactorY);
+            ctx.drawImage(effectCanvas, 0, 0);
+          }
+          return;
+        }
+        let source = img;
+        let useCssFallback = false;
+        if (state.mangaFilter) {
+          try {
+            source = state.filteredCanvases[p.key] || processMangaImage(img, state.panelFilters[p.key].inkStrength, state.panelFilters[p.key].screentone);
+          } catch (err) {
+            source = img;
+            useCssFallback = true;
+          }
+        }
+        const t = state.transforms[p.key];
+
+        ctx.save();
+        ctx.beginPath();
+        p.poly.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+        ctx.closePath();
+        ctx.clip();
+
+        if (useCssFallback) {
+          ctx.filter = 'grayscale(100%) contrast(210%) brightness(1.05)';
+        }
+
+        const baseScale = Math.max(exportW / img.width, exportH / img.height);
+        const drawW = img.width * baseScale * t.scale;
+        const drawH = img.height * baseScale * t.scale;
+        const centerX = exportW / 2 + t.offsetX * scaleFactorX;
+        const centerY = exportH / 2 + t.offsetY * scaleFactorY;
+
+        ctx.drawImage(source, centerX - drawW / 2, centerY - drawH / 2, drawW, drawH);
+        ctx.restore();
+        if (state.speedLines && cfg.layer === 'front') {
+          const effectCanvas = document.createElement('canvas'); effectCanvas.width = exportW; effectCanvas.height = exportH;
+          drawPanelSpeedLines(p.key, effectCanvas, scaleFactorX, scaleFactorY);
+          ctx.drawImage(effectCanvas, 0, 0);
+        }
+      });
+
+      ctx.save();
+      ctx.strokeStyle = '#000000';
+      ctx.lineWidth = 22;
+      ctx.beginPath();
+      ctx.moveTo(exportW * 0.342, 0);
+      ctx.lineTo(exportW * 0.312, exportH);
+      ctx.moveTo(exportW * 0.696, 0);
+      ctx.lineTo(exportW * 0.666, exportH);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 14;
+      ctx.beginPath();
+      ctx.moveTo(exportW * 0.342, 0);
+      ctx.lineTo(exportW * 0.312, exportH);
+      ctx.moveTo(exportW * 0.696, 0);
+      ctx.lineTo(exportW * 0.666, exportH);
+      ctx.stroke();
+
+      ctx.lineWidth = 12;
+      ctx.strokeRect(0, 0, exportW, exportH);
+      ctx.restore();
+
+      if (state.bubbles) {
+        document.querySelectorAll('.speech-bubble').forEach((bubble) => {
+          const bRect = bubble.getBoundingClientRect();
+          const x = ((bRect.left - stageRect.left) / stageRect.width) * exportW;
+          const y = ((bRect.top - stageRect.top) / stageRect.height) * exportH;
+          const w = (bRect.width / stageRect.width) * exportW;
+          const h = (bRect.height / stageRect.height) * exportH;
+          const type = bubble.dataset.type;
+          const text = bubble.querySelector('.bubble-text').innerText.trim();
+
+          ctx.save();
+          ctx.translate(x, y);
+
+          if (type === 'jagged-left') {
+            ctx.scale(w / 220, h / 380);
+            const path = new Path2D('M110,12 L135,38 L168,26 L166,68 L195,88 L175,130 L198,175 L178,225 L205,275 L172,300 L158,342 L115,322 L75,358 L55,326 L18,348 L36,298 L16,255 L34,210 L14,160 L38,118 L24,74 L58,64 L54,28 L88,42 Z');
+            ctx.fillStyle = '#ffffff';
+            ctx.fill(path);
+            ctx.lineWidth = 7;
+            ctx.strokeStyle = '#000000';
+            ctx.stroke(path);
+          } else if (type === 'oval') {
+            ctx.scale(w / 180, h / 360);
+            const path = new Path2D('M90,8 C97,22 108,42 119,65 C139,108 156,148 160,185 C164,220 152,254 134,284 C121,306 106,322 92,330 L84,335 C72,340 58,347 44,354 C51,341 58,329 63,318 C46,304 32,282 24,254 C15,222 14,186 22,148 C31,106 50,66 72,30 C79,19 85,12 90,8 Z');
+            ctx.fillStyle = '#ffffff';
+            ctx.fill(path);
+            ctx.lineWidth = 7;
+            ctx.strokeStyle = '#000000';
+            ctx.lineJoin = 'round';
+            ctx.lineCap = 'round';
+            ctx.stroke(path);
+          } else if (type === 'jagged-right') {
+            ctx.scale(w / 220, h / 280);
+            const path = new Path2D('M110,6 L142,22 L176,8 L174,56 L208,82 L182,126 L206,178 L174,218 L158,262 L114,242 L74,268 L58,230 L18,248 L38,196 L10,148 L40,108 L22,60 L64,46 L68,14 Z');
+            ctx.fillStyle = '#ffffff';
+            ctx.fill(path);
+            ctx.lineWidth = 7;
+            ctx.strokeStyle = '#000000';
+            ctx.stroke(path);
+          }
+          ctx.restore();
+
+          ctx.save();
+          ctx.fillStyle = '#000000';
+          ctx.font = `italic bold ${Math.round(w * 0.115)}px "Comic Neue", "Bangers", sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          const lines = text.split('\n');
+          const lineHeight = w * 0.125;
+          const textOffsetY = type === 'oval' ? -h * 0.04 : 0;
+          const startTextY = y + h / 2 + textOffsetY - ((lines.length - 1) * lineHeight) / 2;
+          lines.forEach((line, idx) => {
+            ctx.fillText(line, x + w / 2, startTextY + idx * lineHeight);
+          });
+          ctx.restore();
+        });
+      }
+
+      ctx.save();
+      if (!wmHidden) {
+        ctx.font = '600 24px "Segoe UI", Tahoma, sans-serif';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'bottom';
+        ctx.fillStyle = '#999999';
+        ctx.fillText('riveramaxwell.github.io/mem_gen', exportW - 24, exportH - 20);
+      }
+      ctx.restore();
+
+      const link = document.createElement('a');
+      link.download = 'domain-expansion-manga.png';
+      link.href = outCanvas.toDataURL('image/png');
+      link.click();
+      showToast(t('toast_exported'));
+    });
+  </script>
+</body>
+</html>

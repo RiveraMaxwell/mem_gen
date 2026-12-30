@@ -147,6 +147,8 @@
             cursor: pointer;
             z-index: 20;
         }
+        *, *::before, *::after { border-radius: 0 !important; }
+        #deleteImgBtn { border-radius: 50% !important; }
     </style>
 </head>
 <body>
@@ -233,6 +235,8 @@
         let dragStart = { x: 0, y: 0 };
         let initialPinchDist = 0;
         let initialPinchScale = 1;
+        let wmHidden = false;
+        window.hideWatermark = () => { wmHidden = true; draw(); };
 
         // Bahasa saat ini = id, fallback ke en per key yang hilang
         const langSelect = document.getElementById('langSelect');
@@ -454,13 +458,15 @@
             texts.forEach(t => drawTextItem(t));
 
             // Watermark: bukan bagian dari `texts`, jadi tidak bisa diklik/diedit
-            ctx.save();
-            ctx.font = '600 18px "Segoe UI", Tahoma, sans-serif';
-            ctx.textAlign = 'right';
-            ctx.textBaseline = 'bottom';
-            ctx.fillStyle = '#999999';
-            ctx.fillText('riveramaxwell.github.io/mem_gen', canvas.width - 24, canvas.height - 20);
-            ctx.restore();
+            if (!wmHidden) {
+                ctx.save();
+                ctx.font = '600 18px "Segoe UI", Tahoma, sans-serif';
+                ctx.textAlign = 'right';
+                ctx.textBaseline = 'bottom';
+                ctx.fillStyle = '#999999';
+                ctx.fillText('riveramaxwell.github.io/mem_gen', canvas.width - 24, canvas.height - 20);
+                ctx.restore();
+            }
 
             if (!isExport) {
                 updateDeleteButton();
@@ -487,7 +493,7 @@
             return null;
         }
 
-        // Cek irisan lingkaran mana yang diklik (0 jika di luar lingkaran)
+        // 0 = di luar semua lingkaran
         function hitTestRegion(x, y) {
             let bitmask = 0;
             for (let i = 0; i < 3; i++) {
@@ -500,7 +506,7 @@
             return bitmask;
         }
 
-        // Cek gambar spesifik mana di dalam irisan `r` yang diklik (dari layer teratas ke terbawah)
+        // Dari layer teratas ke terbawah
         function hitTestImageInRegion(r, x, y) {
             if (r === 0) return -1;
             const list = regions[r];
@@ -657,7 +663,6 @@
 
             const imgIdx = hitTestImageInRegion(r, pos.x, pos.y);
             if (imgIdx !== -1) {
-                // Bawa gambar yang diklik ke layer teratas di irisan tersebut
                 const picked = regions[r].splice(imgIdx, 1)[0];
                 regions[r].push(picked);
                 const newIdx = regions[r].length - 1;
